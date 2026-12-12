@@ -40,3 +40,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firestore rules with admin emails filled in from .env (npm run rules:sync)
+firestore.generated.rules
