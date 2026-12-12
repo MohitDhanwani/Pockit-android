@@ -50,6 +50,7 @@ import { APP_COLORS, RADIUS, SPACE, TYPE } from '../../src/constants/theme';
 import { GeminiScanError, scanReceipt } from '../../src/services/gemini';
 import { useProfileStore } from '../../src/stores/profileStore';
 import { useScanStore } from '../../src/stores/scanStore';
+import { userMessage } from '../../src/lib/userError';
 
 type Phase = 'idle' | 'preparing' | 'analysing';
 
@@ -75,7 +76,7 @@ interface ScanErrorState {
 
 const STEPS = [
   'Optimising image',
-  'Sending to Gemini',
+  'Reading your bill',
   'Reading items, tax & total',
   'Matching categories',
 ] as const;
@@ -84,11 +85,11 @@ const ERROR_META: Record<ScanErrorKind, { title: string; Icon: typeof Camera }> 
   permission_camera: { title: 'Camera access needed', Icon: CameraOff },
   permission_library: { title: 'Photo access needed', Icon: ImageOff },
   config_error: { title: 'Scanning is not set up', Icon: KeyRound },
-  network: { title: 'Could not reach Gemini', Icon: WifiOff },
-  rate_limit: { title: 'Gemini is busy', Icon: Hourglass },
+  network: { title: 'Couldn’t connect', Icon: WifiOff },
+  rate_limit: { title: 'Scanning is busy', Icon: Hourglass },
   not_receipt: { title: 'That does not look like a bill', Icon: ImageOff },
   parse_error: { title: 'Could not read this bill', Icon: FileWarning },
-  timeout: { title: 'Gemini took too long', Icon: Hourglass },
+  timeout: { title: 'That took too long', Icon: Hourglass },
   aborted: { title: 'Scan cancelled', Icon: X },
   picker: { title: 'Could not open the picker', Icon: CircleAlert },
   unknown: { title: 'Scan failed', Icon: CircleAlert },
@@ -191,7 +192,7 @@ export default function ScanBillScreen() {
       } else {
         setError({
           kind: 'unknown',
-          message: err instanceof Error ? err.message : 'Failed to scan bill.',
+          message: userMessage(err, 'Failed to scan bill.'),
         });
       }
     } finally {
@@ -240,11 +241,12 @@ export default function ScanBillScreen() {
         setError({
           kind: 'picker',
           message:
-            err instanceof Error
-              ? err.message
-              : source === 'camera'
+            userMessage(
+              err,
+              source === 'camera'
                 ? 'The camera is unavailable on this device.'
-                : 'Could not open your photo library.',
+                : 'Could not open your photo library.'
+            ),
         });
         return;
       }
@@ -261,7 +263,7 @@ export default function ScanBillScreen() {
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Scan bill" subtitle="Powered by Gemini" />
+      <ScreenHeader title="Scan bill" subtitle="Items, tax and total in seconds" />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: SPACE.xxl }]}
         showsVerticalScrollIndicator={false}
@@ -329,7 +331,7 @@ export default function ScanBillScreen() {
                   </IconTile>
                 }
                 title="Private by design"
-                subtitle="Compressed, sent to Gemini, then deleted. Never stored."
+                subtitle="Read securely, then deleted. Never stored."
               />
             </ListGroup>
           </FadeIn>
@@ -466,7 +468,7 @@ function Viewfinder({ phase, step }: { phase: Phase; step: number }) {
                 </IconTile>
               </Animated.View>
             </View>
-            <Text style={styles.finderTitle}>Analysing with Gemini</Text>
+            <Text style={styles.finderTitle}>Reading your bill</Text>
             <View style={styles.steps}>
               {STEPS.map((label, i) => {
                 const done = i < step;

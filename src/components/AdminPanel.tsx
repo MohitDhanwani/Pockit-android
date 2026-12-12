@@ -18,6 +18,7 @@ import { AdminStats, getAdminStats, setAppPaused, setRequiredBuild } from '../se
 import { useAppConfigStore } from '../stores/appConfigStore';
 import { useAuthStore } from '../stores/authStore';
 import { IconTile, Toggle } from './ui';
+import { userMessage } from '../lib/userError';
 
 /** Settings section visible only to admins: pause switch + growth numbers. */
 export function AdminPanel() {
@@ -61,7 +62,7 @@ export function AdminPanel() {
     } catch (err) {
       Alert.alert(
         'Could not update',
-        err instanceof Error ? err.message : 'Check your connection and Firestore rules.'
+        userMessage(err, 'Check your connection and try again.')
       );
     } finally {
       setSaving(false);
@@ -165,7 +166,7 @@ export function AdminPanel() {
           />
         </View>
         <Text style={styles.hint}>
-          Read individual feedback (with emails) in Firebase console → Firestore → feedback.
+          Individual feedback (with emails) is in the database under “feedback”.
         </Text>
       </View>
     </View>
@@ -207,7 +208,7 @@ function AppVersionCard({ adminEmail }: { adminEmail: string }) {
     } catch (err) {
       Alert.alert(
         'Could not save',
-        err instanceof Error ? err.message : 'Check your connection and that the rules are deployed.'
+        userMessage(err, 'Check your connection and try again.')
       );
     } finally {
       setSaving(false);
@@ -217,7 +218,7 @@ function AppVersionCard({ adminEmail }: { adminEmail: string }) {
   const requireThisBuild = () => {
     if (CURRENT_BUILD == null) return;
     if (!/^https?:\/\/\S+$/i.test(url.trim())) {
-      Alert.alert('Add the download link', 'Paste the link to the new APK (from the EAS build page) first.');
+      Alert.alert('Add the download link', 'Paste the link to the new APK first.');
       return;
     }
     Alert.alert(
@@ -253,7 +254,7 @@ function AppVersionCard({ adminEmail }: { adminEmail: string }) {
       <TextInput
         value={url}
         onChangeText={setUrlDraft}
-        placeholder="https://expo.dev/artifacts/eas/…apk"
+        placeholder="https://…/app.apk"
         placeholderTextColor={APP_COLORS.textMuted}
         style={[styles.input, styles.inputSingle]}
         autoCapitalize="none"
@@ -291,8 +292,8 @@ function AppVersionCard({ adminEmail }: { adminEmail: string }) {
       </View>
       <Text style={styles.hint}>
         {CURRENT_BUILD == null
-          ? 'Open this in an installed build (not the dev server) to set a required version.'
-          : 'Bug fixes sent with `eas update` install by themselves. Use this only after a new APK build.'}
+          ? 'Open this in an installed build to set a required version.'
+          : 'Code-only fixes install by themselves. Use this only after a new APK build.'}
       </Text>
     </View>
   );

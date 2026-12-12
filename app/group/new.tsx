@@ -25,6 +25,7 @@ import { APP_COLORS } from '../../src/constants/theme';
 import { NewMemberInput, createGroup } from '../../src/services/groups';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useProfileStore } from '../../src/stores/profileStore';
+import { userMessage } from '../../src/lib/userError';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -105,7 +106,7 @@ export default function NewGroupScreen() {
       });
       router.replace(`/group/${id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create group.');
+      setError(userMessage(err, 'Failed to create group.'));
       submittingRef.current = false;
       setSaving(false);
     }

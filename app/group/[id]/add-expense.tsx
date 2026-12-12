@@ -55,6 +55,7 @@ import { useAuthStore } from '../../../src/stores/authStore';
 import { useGroupStore } from '../../../src/stores/groupStore';
 import { useScanStore } from '../../../src/stores/scanStore';
 import { SplitShare, SplitType } from '../../../src/types';
+import { userMessage } from '../../../src/lib/userError';
 
 const SPLIT_SEGMENTS = [
   { value: 'equal', label: 'Equally' },
@@ -303,7 +304,7 @@ export default function AddSplitExpenseScreen() {
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid split values.');
+      setError(userMessage(err, 'Invalid split values.'));
       return;
     }
 
@@ -340,7 +341,7 @@ export default function AddSplitExpenseScreen() {
       }
       router.back();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save split expense.');
+      setError(userMessage(err, 'Failed to save split expense.'));
       submittingRef.current = false;
       setSaving(false);
     }
@@ -360,7 +361,7 @@ export default function AddSplitExpenseScreen() {
             router.back();
           } catch (err) {
             setDeleting(false);
-            Alert.alert('Couldn’t delete', err instanceof Error ? err.message : 'Please try again.');
+            Alert.alert('Couldn’t delete', userMessage(err, 'Please try again.'));
           }
         },
       },

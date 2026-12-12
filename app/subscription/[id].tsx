@@ -56,6 +56,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { useProfileStore } from '../../src/stores/profileStore';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 import { SubscriptionCycle, SubscriptionDoc, SubscriptionStatus } from '../../src/types';
+import { userMessage } from '../../src/lib/userError';
 
 const CYCLE_SEGMENTS = [
   { value: 'weekly', label: 'Weekly' },
@@ -167,7 +168,7 @@ export default function SubscriptionDetailScreen() {
     try {
       await task();
     } catch (err) {
-      Alert.alert('Something went wrong', err instanceof Error ? err.message : failMsg);
+      Alert.alert('Something went wrong', userMessage(err, failMsg));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -215,7 +216,7 @@ export default function SubscriptionDetailScreen() {
       });
       setEditing(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update subscription.');
+      setError(userMessage(err, 'Failed to update subscription.'));
     } finally {
       busyRef.current = false;
       setSaving(false);
@@ -278,7 +279,7 @@ export default function SubscriptionDetailScreen() {
           deleteSubscription(user.uid, sub.id).catch((err: unknown) => {
             Alert.alert(
               'Could not delete',
-              err instanceof Error ? err.message : 'The subscription could not be deleted.'
+              userMessage(err, 'The subscription could not be deleted.')
             );
           });
         },

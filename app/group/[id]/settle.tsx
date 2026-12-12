@@ -33,6 +33,7 @@ import { addSettlement } from '../../../src/services/groups';
 import { useAuthStore } from '../../../src/stores/authStore';
 import { useGroupStore } from '../../../src/stores/groupStore';
 import { GroupDoc, SettlementDoc, SplitExpenseDoc } from '../../../src/types';
+import { userMessage } from '../../../src/lib/userError';
 
 const EMPTY_EXPENSES: SplitExpenseDoc[] = [];
 const EMPTY_SETTLEMENTS: SettlementDoc[] = [];
@@ -208,7 +209,7 @@ export default function SettleUpScreen() {
       });
       router.back();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to record settlement.');
+      setError(userMessage(err, 'Failed to record settlement.'));
       submittingRef.current = false;
       setSaving(false);
     }

@@ -18,6 +18,7 @@ import { createGroup } from '../../src/services/groups';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useGroupStore } from '../../src/stores/groupStore';
 import { useProfileStore } from '../../src/stores/profileStore';
+import { userMessage } from '../../src/lib/userError';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -50,7 +51,7 @@ export default function NewFriendScreen() {
       });
       router.replace(`/group/${id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add friend.');
+      setError(userMessage(err, 'Failed to add friend.'));
       submittingRef.current = false;
       setSaving(false);
     }

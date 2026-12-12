@@ -7,6 +7,7 @@ import { PremiumButton } from '../../src/components/ui/PremiumButton';
 import { SpotlightCard } from '../../src/components/ui/SpotlightCard';
 import { APP_COLORS } from '../../src/constants/theme';
 import { signInWithGoogle } from '../../src/services/auth';
+import { userMessage } from '../../src/lib/userError';
 
 const FEATURES = [
   {
@@ -45,7 +46,7 @@ export default function LoginScreen() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In failed. Please try again.';
+      const msg = userMessage(err, 'Google Sign-In failed. Please try again.');
       setError(msg);
     } finally {
       setLoading(false);
@@ -110,7 +111,7 @@ export default function LoginScreen() {
           <View style={styles.trustRow}>
             <ShieldCheck size={14} color={APP_COLORS.textMuted} strokeWidth={2} />
             <Text style={styles.trustText}>
-              Synced privately to your Firebase account. Receipts are never stored.
+              Your data is private and synced securely to your account. Bill photos are never stored.
             </Text>
           </View>
         </View>

@@ -50,12 +50,14 @@ import {
   minorToDecimalString,
   parseToMinor,
 } from '../../src/lib/money';
+import { formatDisplayDate, monthCountNote, pickScanDate } from '../../src/lib/dates';
 import { addPersonalExpense } from '../../src/services/expenses';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useGroupStore } from '../../src/stores/groupStore';
 import { useProfileStore } from '../../src/stores/profileStore';
 import { useScanStore } from '../../src/stores/scanStore';
 import { ExpenseItem } from '../../src/types';
+import { userMessage } from '../../src/lib/userError';
 
 /** Editable line item. Prices/qty are kept as raw text so typing "12." or clearing a field works. */
 interface ItemRow {
@@ -93,7 +95,10 @@ export default function ScanReviewScreen() {
   const currencyInfo = getCurrencyInfo(userCurrency);
 
   const [merchant, setMerchant] = useState(draft?.merchant ?? '');
-  const [date, setDate] = useState(draft?.date ?? '');
+  // Saved as today unless the bill is from this month (see pickScanDate), so the
+  // expense shows up in this month's Spent.
+  const [scanDate] = useState(() => pickScanDate(draft?.date));
+  const [date, setDate] = useState(scanDate.date);
   const [rows, setRows] = useState<ItemRow[]>(() =>
     (draft?.items ?? []).map((it) => ({
       key: nextKey(),
@@ -241,7 +246,7 @@ export default function ScanReviewScreen() {
       // (router.replace left the old tabs instance underneath, so back looped).
       router.dismissTo('/(tabs)/expenses');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save scanned expense.');
+      setError(userMessage(err, 'Failed to save scanned expense.'));
       savingRef.current = false;
       setSaving(false);
     }
@@ -305,7 +310,7 @@ export default function ScanReviewScreen() {
                 <Text style={TYPE.overline}>TOTAL</Text>
                 <View style={styles.aiBadge}>
                   <Sparkles size={11} color={APP_COLORS.primaryLight} />
-                  <Text style={styles.aiBadgeText}>Gemini</Text>
+                  <Text style={styles.aiBadgeText}>Scanned</Text>
                 </View>
               </View>
               <Text style={styles.heroAmount} numberOfLines={1} adjustsFontSizeToFit>
@@ -343,7 +348,15 @@ export default function ScanReviewScreen() {
               placeholder="Where was this?"
               left={<Store size={16} color={APP_COLORS.textMuted} />}
             />
-            <DateField label="Date" value={date} onChange={setDate} />
+            <DateField label="Date" value={date} onChange={setDate} hint={monthCountNote(date)} />
+            {scanDate.usedToday && scanDate.billDate && date !== scanDate.billDate ? (
+              <Pressable onPress={() => setDate(scanDate.billDate!)} hitSlop={6}>
+                <Text style={styles.dateHint}>
+                  {`Bill is dated ${formatDisplayDate(scanDate.billDate)}. Saving as today so it counts in this month. `}
+                  <Text style={styles.dateHintLink}>Use bill date</Text>
+                </Text>
+              </Pressable>
+            ) : null}
           </FadeIn>
 
           <FadeIn index={2}>
@@ -779,6 +792,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: APP_COLORS.text,
   },
+  dateHint: { fontSize: 12, lineHeight: 17, color: APP_COLORS.textMuted, paddingHorizontal: 4 },
+  dateHintLink: { color: APP_COLORS.primaryLight, fontWeight: '600' },
   totalHint: { fontSize: 12, color: APP_COLORS.textMuted, marginTop: 6, paddingHorizontal: 4 },
   totalInput: {
     fontSize: 17,

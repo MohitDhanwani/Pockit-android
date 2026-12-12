@@ -130,3 +130,34 @@ export function getPeriodRange(
 export function addDaysISO(iso: string, days: number): string {
   return toISODate(addDays(parseISO(iso), days));
 }
+
+/**
+ * Date to save a scanned bill under. Spent on the dashboard counts the current
+ * month, so a bill dated in an earlier month (or an unreadable/future date) is
+ * saved as today; the review screen offers the printed date as a one-tap option.
+ */
+export function pickScanDate(
+  billDate: string | null | undefined,
+  today: string = todayISO()
+): { date: string; billDate: string | null; usedToday: boolean } {
+  const valid = !!billDate && /^\d{4}-\d{2}-\d{2}$/.test(billDate);
+  if (!valid) return { date: today, billDate: null, usedToday: false };
+  const sameMonth = billDate.slice(0, 7) === today.slice(0, 7);
+  if (sameMonth && billDate <= today) return { date: billDate, billDate, usedToday: false };
+  return { date: today, billDate, usedToday: true };
+}
+
+/**
+ * Short note when an expense's date keeps it out of this month's Spent, e.g.
+ * "Counts in Nov 2025, not this month". null when it counts this month.
+ */
+export function monthCountNote(date: string, today: string = todayISO()): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  if (date > today) return 'Future date: it won’t count in Spent until that day.';
+  if (date.slice(0, 7) === today.slice(0, 7)) return null;
+  try {
+    return `Counts in ${format(parseISO(date), 'MMM yyyy')}, not in this month’s Spent.`;
+  } catch {
+    return null;
+  }
+}

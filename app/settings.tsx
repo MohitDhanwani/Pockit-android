@@ -47,6 +47,7 @@ import { rescheduleSubscriptionReminders } from '../src/services/notifications';
 import { useAuthStore } from '../src/stores/authStore';
 import { useProfileStore } from '../src/stores/profileStore';
 import { useSubscriptionStore } from '../src/stores/subscriptionStore';
+import { userMessage } from '../src/lib/userError';
 
 const DAY_PRESETS = [
   { value: '0', label: 'Same day' },
@@ -151,7 +152,7 @@ export default function SettingsScreen() {
     } catch (err) {
       setMessage({
         tone: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save settings.',
+        text: userMessage(err, 'Failed to save settings.'),
       });
     } finally {
       setSaving(false);
@@ -175,7 +176,7 @@ export default function SettingsScreen() {
             setSigningOut(false);
             Alert.alert(
               'Could not sign out',
-              err instanceof Error ? err.message : 'Please try again.'
+              userMessage(err, 'Please try again.')
             );
           }
         },

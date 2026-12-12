@@ -24,6 +24,7 @@ import { updateUserProfile } from '../../src/services/auth';
 import { requestNotificationPermissions } from '../../src/services/notifications';
 import { useAuthStore } from '../../src/stores/authStore';
 import { AppGoal } from '../../src/types';
+import { userMessage } from '../../src/lib/userError';
 
 const TOTAL_STEPS = 9;
 
@@ -109,7 +110,7 @@ export default function OnboardingScreen() {
       });
       router.replace('/(tabs)');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save onboarding.');
+      setError(userMessage(err, 'Failed to save onboarding.'));
     } finally {
       setSaving(false);
     }

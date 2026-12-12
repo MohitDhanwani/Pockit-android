@@ -44,13 +44,21 @@ export type GeminiScanErrorCode =
 
 export class GeminiScanError extends Error {
   code: GeminiScanErrorCode;
-  /** HTTP status when the failure came from a Gemini response. */
+  /** HTTP status when the failure came from the scan service. */
   status?: number;
-  constructor(code: GeminiScanErrorCode, message: string, extra: { status?: number } = {}) {
+  /** Developer detail (logged, never shown). `message` is safe to show users. */
+  detail?: string;
+  constructor(
+    code: GeminiScanErrorCode,
+    message: string,
+    extra: { status?: number; detail?: string } = {}
+  ) {
     super(message);
     this.code = code;
     this.status = extra.status;
-    this.name = 'GeminiScanError';
+    this.detail = extra.detail;
+    this.name = 'ScanError';
+    if (extra.detail) console.warn('[scan]', extra.detail);
   }
 }
 
@@ -220,7 +228,7 @@ async function callGeminiOnce(
         json = await response.json();
       } catch {
         if (controller.signal.aborted) throw new Error('aborted');
-        throw new GeminiScanError('parse_error', 'Invalid response from Gemini.');
+        throw new GeminiScanError('parse_error', 'Couldn’t read this bill. Try a clearer photo or enter it manually.', { detail: 'Response body was not JSON' });
       }
     }
   } catch (err) {
@@ -236,7 +244,7 @@ async function callGeminiOnce(
     }
     throw new GeminiScanError(
       'network',
-      'Could not reach Gemini. Please check your internet connection.'
+      'Couldn’t connect. Check your internet connection and try again.'
     );
   } finally {
     clearTimeout(timer);
@@ -246,7 +254,8 @@ async function callGeminiOnce(
   if (response.status === 429) {
     throw new GeminiScanError(
       'rate_limit',
-      'Gemini quota or rate limit reached. Please try again in a moment or enter manually.'
+      'Scanning is busy right now. Try again in a moment or enter the bill manually.',
+      { status: 429, detail: 'Quota or rate limit reached (429)' }
     );
   }
 
@@ -254,24 +263,24 @@ async function callGeminiOnce(
     // Model id unknown or retired for this key; scanReceipt() tries the next model.
     throw new GeminiScanError(
       'config_error',
-      `Gemini model "${model}" is not available (404).`,
-      { status: 404 }
+      'Bill scanning isn’t available right now. Please enter the bill manually.',
+      { status: 404, detail: `Model "${model}" is not available (404)` }
     );
   }
 
   if (response.status === 401 || response.status === 403) {
     throw new GeminiScanError(
       'config_error',
-      `Gemini rejected the request (${response.status}). Check the API key.`,
-      { status: response.status }
+      'Bill scanning isn’t available right now. Please enter the bill manually.',
+      { status: response.status, detail: `Request rejected (${response.status}): check the API key` }
     );
   }
 
   if (!response.ok) {
     throw new GeminiScanError(
       'network',
-      `Bill scan failed (${response.status}). Please try again or enter manually.`,
-      { status: response.status }
+      'Scan failed. Please try again or enter the bill manually.',
+      { status: response.status, detail: `HTTP ${response.status}` }
     );
   }
 
@@ -288,19 +297,19 @@ async function callGeminiOnce(
         .trim()
     : '';
   if (!rawText) {
-    throw new GeminiScanError('parse_error', 'Empty response from Gemini.');
+    throw new GeminiScanError('parse_error', 'Couldn’t read this bill. Try a clearer photo or enter it manually.', { detail: 'Empty response' });
   }
 
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(rawText);
   } catch {
-    throw new GeminiScanError('parse_error', 'Invalid JSON returned by Gemini.');
+    throw new GeminiScanError('parse_error', 'Couldn’t read this bill. Try a clearer photo or enter it manually.', { detail: 'Invalid JSON returned' });
   }
 
   const validated = GeminiReceiptSchema.safeParse(parsedJson);
   if (!validated.success) {
-    throw new GeminiScanError('parse_error', 'Gemini output did not match receipt format.');
+    throw new GeminiScanError('parse_error', 'Couldn’t read this bill. Try a clearer photo or enter it manually.', { detail: 'Output did not match receipt schema' });
   }
 
   return validated.data;
@@ -332,7 +341,8 @@ export async function scanReceipt(
   if (!apiKey) {
     throw new GeminiScanError(
       'config_error',
-      'Gemini API key is missing in .env (EXPO_PUBLIC_GEMINI_API_KEY).'
+      'Bill scanning isn’t available right now. Please enter the bill manually.',
+      { detail: 'API key missing: set EXPO_PUBLIC_GEMINI_API_KEY in .env' }
     );
   }
 
@@ -357,9 +367,13 @@ export async function scanReceipt(
   if (!result) {
     throw new GeminiScanError(
       'config_error',
-      `None of the Gemini models are available for this API key (tried ${models.join(', ')}). ` +
-        'Set EXPO_PUBLIC_GEMINI_MODEL to a current model.',
-      { status: 404 }
+      'Bill scanning isn’t available right now. Please enter the bill manually.',
+      {
+        status: 404,
+        detail:
+          `None of the models are available for this API key (tried ${models.join(', ')}). ` +
+          'Set EXPO_PUBLIC_GEMINI_MODEL to a current model.',
+      }
     );
   }
 

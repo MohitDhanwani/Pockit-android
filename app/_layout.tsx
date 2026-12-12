@@ -160,14 +160,21 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         <View style={styles.configCard}>
           <View style={styles.configHead}>
             <KeyRound size={16} color={APP_COLORS.warning} strokeWidth={2.2} />
-            <Text style={styles.configTitle}>Firebase config missing</Text>
+            <Text style={styles.configTitle}>
+              {__DEV__ ? 'App config missing' : 'Something went wrong'}
+            </Text>
           </View>
-          <Text style={styles.configText}>
-            Copy <Text style={styles.code}>.env.example</Text> to{' '}
-            <Text style={styles.code}>.env</Text>, fill in the{' '}
-            <Text style={styles.code}>EXPO_PUBLIC_FIREBASE_*</Text> values, then restart with{' '}
-            <Text style={styles.code}>npx expo start -c</Text>.
-          </Text>
+          {__DEV__ ? (
+            <Text style={styles.configText}>
+              Copy <Text style={styles.code}>.env.example</Text> to{' '}
+              <Text style={styles.code}>.env</Text>, fill in the values, then restart with{' '}
+              <Text style={styles.code}>npx expo start -c</Text>.
+            </Text>
+          ) : (
+            <Text style={styles.configText}>
+              Please update to the latest version of the app.
+            </Text>
+          )}
         </View>
       </BrandSplash>
     );

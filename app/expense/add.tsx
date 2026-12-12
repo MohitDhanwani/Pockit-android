@@ -10,11 +10,12 @@ import { PremiumInput } from '../../src/components/ui/PremiumInput';
 import { CategoryIcon, CategoryKey, getCategoryInfo } from '../../src/constants/categories';
 import { getCurrencyInfo } from '../../src/constants/currencies';
 import { APP_COLORS } from '../../src/constants/theme';
-import { todayISO } from '../../src/lib/dates';
+import { todayISO, monthCountNote } from '../../src/lib/dates';
 import { parseToMinor } from '../../src/lib/money';
 import { addPersonalExpense } from '../../src/services/expenses';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useProfileStore } from '../../src/stores/profileStore';
+import { userMessage } from '../../src/lib/userError';
 
 export default function AddExpenseScreen() {
   const user = useAuthStore((s) => s.user);
@@ -58,7 +59,7 @@ export default function AddExpenseScreen() {
       });
       router.back();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save expense.');
+      setError(userMessage(err, 'Failed to save expense.'));
     } finally {
       setSaving(false);
     }
@@ -93,7 +94,7 @@ export default function AddExpenseScreen() {
           </Pressable>
         </View>
 
-        <DateField label="Date" value={date} onChange={setDate} />
+        <DateField label="Date" value={date} onChange={setDate} hint={monthCountNote(date)} />
 
         <PremiumInput
           label="Note (optional)"

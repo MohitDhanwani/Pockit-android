@@ -10,9 +10,11 @@ interface DateFieldProps {
   label: string;
   value: string; // YYYY-MM-DD
   onChange: (isoDate: string) => void;
+  /** Small note under the field, e.g. which month the expense counts in. */
+  hint?: string | null;
 }
 
-export function DateField({ label, value, onChange }: DateFieldProps) {
+export function DateField({ label, value, onChange, hint }: DateFieldProps) {
   const [showPicker, setShowPicker] = useState(false);
 
   // parseISO('') / malformed strings return an Invalid Date instead of throwing.
@@ -44,6 +46,7 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
           )}
         </Text>
       </Pressable>
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       {showPicker && (
         <DateTimePicker
           value={dateValue}
@@ -60,6 +63,11 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
 const styles = StyleSheet.create({
   container: {
     gap: 6,
+  },
+  hint: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: APP_COLORS.warning,
   },
   label: {
     fontSize: 13,

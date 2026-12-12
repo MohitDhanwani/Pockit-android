@@ -31,6 +31,7 @@ import { addSubscription } from '../../src/services/subscriptions';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useProfileStore } from '../../src/stores/profileStore';
 import { SubscriptionCycle } from '../../src/types';
+import { userMessage } from '../../src/lib/userError';
 
 const QUICK_PICKS: readonly { name: string; mark: string; color: string }[] = [
   { name: 'Netflix', mark: 'N', color: '#F87171' },
@@ -115,7 +116,7 @@ export default function AddSubscriptionScreen() {
       });
       router.back();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save subscription.');
+      setError(userMessage(err, 'Failed to save subscription.'));
     } finally {
       savingRef.current = false;
       setSaving(false);

@@ -126,7 +126,8 @@ test('404 on every model gives a clear config_error instead of a raw 404', async
   await assert.rejects(scanReceipt('BASE64', 'image/jpeg', 'INR'), (err: unknown) => {
     assert.ok(err instanceof GeminiScanError);
     assert.equal(err.code, 'config_error');
-    assert.match(err.message, /None of the Gemini models are available/);
+    assert.match(err.detail ?? '', /None of the models are available/);
+    assert.doesNotMatch(err.message, /gemini|model|api key|404/i, 'users never see tech details');
     return true;
   });
   assert.ok(modelsCalled().length >= 3, 'tried every fallback model');
@@ -139,7 +140,8 @@ test('an invalid API key (403) fails immediately without trying other models', a
   await assert.rejects(scanReceipt('BASE64', 'image/jpeg', 'INR'), (err: unknown) => {
     assert.ok(err instanceof GeminiScanError);
     assert.equal(err.code, 'config_error');
-    assert.match(err.message, /API key/);
+    assert.match(err.detail ?? '', /API key/);
+    assert.doesNotMatch(err.message, /gemini|api key|403/i);
     return true;
   });
   assert.equal(calls.length, 1);

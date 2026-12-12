@@ -31,6 +31,7 @@ import { addMemberToGroup, updatePlaceholderMember } from '../../../src/services
 import { useAuthStore } from '../../../src/stores/authStore';
 import { useGroupStore } from '../../../src/stores/groupStore';
 import { GroupMember, SettlementDoc, SplitExpenseDoc } from '../../../src/types';
+import { userMessage } from '../../../src/lib/userError';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMPTY_EXPENSES: SplitExpenseDoc[] = [];
@@ -123,7 +124,7 @@ export default function GroupMembersScreen() {
       setNewName('');
       setNewEmail('');
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : 'Failed to add member.');
+      setAddError(userMessage(err, 'Failed to add member.'));
     } finally {
       addingRef.current = false;
       setAdding(false);
@@ -164,7 +165,7 @@ export default function GroupMembersScreen() {
       await updatePlaceholderMember(group.id, editingId, { name: n, email: e || undefined });
       setEditingId(null);
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : 'Failed to save changes.');
+      setEditError(userMessage(err, 'Failed to save changes.'));
     } finally {
       setEditSaving(false);
     }

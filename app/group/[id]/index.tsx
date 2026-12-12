@@ -38,6 +38,7 @@ import { deleteGroup, deleteSettlement, deleteSplitExpense } from '../../../src/
 import { useAuthStore } from '../../../src/stores/authStore';
 import { useGroupStore } from '../../../src/stores/groupStore';
 import { SettlementDoc, SplitExpenseDoc } from '../../../src/types';
+import { userMessage } from '../../../src/lib/userError';
 
 // Stable fallbacks: returning a fresh `[]` from a zustand selector re-renders forever.
 const EMPTY_EXPENSES: SplitExpenseDoc[] = [];
@@ -161,7 +162,7 @@ export default function GroupDetailScreen() {
               else router.replace('/(tabs)/splits');
             } catch (err) {
               setDeleting(false);
-              Alert.alert('Couldn’t delete', err instanceof Error ? err.message : 'Please try again.');
+              Alert.alert('Couldn’t delete', userMessage(err, 'Please try again.'));
             }
           },
         },
@@ -177,7 +178,7 @@ export default function GroupDetailScreen() {
         style: 'destructive',
         onPress: () => {
           deleteSplitExpense(group.id, exp.id).catch((err: unknown) =>
-            Alert.alert('Couldn’t delete', err instanceof Error ? err.message : 'Please try again.')
+            Alert.alert('Couldn’t delete', userMessage(err, 'Please try again.'))
           );
         },
       },
@@ -195,7 +196,7 @@ export default function GroupDetailScreen() {
           style: 'destructive',
           onPress: () => {
             deleteSettlement(group.id, s.id).catch((err: unknown) =>
-              Alert.alert('Couldn’t delete', err instanceof Error ? err.message : 'Please try again.')
+              Alert.alert('Couldn’t delete', userMessage(err, 'Please try again.'))
             );
           },
         },

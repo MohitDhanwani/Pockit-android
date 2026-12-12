@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CategoryPickerModal } from '../../src/components/CategoryPickerModal';
 import { DateField } from '../../src/components/DateField';
+import { monthCountNote } from '../../src/lib/dates';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { SectionLabel } from '../../src/components/ui/Pill';
 import { PremiumButton } from '../../src/components/ui/PremiumButton';
@@ -17,6 +18,7 @@ import { deletePersonalExpense, updatePersonalExpense } from '../../src/services
 import { useAuthStore } from '../../src/stores/authStore';
 import { useExpenseStore } from '../../src/stores/expenseStore';
 import { useProfileStore } from '../../src/stores/profileStore';
+import { userMessage } from '../../src/lib/userError';
 
 export default function EditExpenseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -75,7 +77,7 @@ export default function EditExpenseScreen() {
       });
       router.back();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update expense.');
+      setError(userMessage(err, 'Failed to update expense.'));
     } finally {
       setSaving(false);
     }
@@ -126,7 +128,7 @@ export default function EditExpenseScreen() {
           </Pressable>
         </View>
 
-        <DateField label="Date" value={date} onChange={setDate} />
+        <DateField label="Date" value={date} onChange={setDate} hint={monthCountNote(date)} />
 
         <PremiumInput
           label="Note (optional)"

@@ -189,7 +189,7 @@ export default function HomeDashboardScreen() {
                 <EmptyState
                   icon={<ReceiptText size={26} color={APP_COLORS.primary} strokeWidth={2} />}
                   title="Your ledger is empty"
-                  subtitle="Add your first expense by hand, or snap a bill and let Gemini read it for you."
+                  subtitle="Add your first expense by hand, or snap a bill and we’ll read it for you."
                 >
                   <PremiumButton
                     title="Add expense"
