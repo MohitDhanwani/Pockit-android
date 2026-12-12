@@ -1,0 +1,165 @@
+import { CategoryKey } from '../constants/categories';
+
+export type AppGoal =
+  | 'track_spending'
+  | 'split_friends'
+  | 'track_subscriptions'
+  | 'save_more';
+
+export interface UserProfileData {
+  monthlyIncomeMinor?: number;
+  savingsGoalPercent: number;
+  monthlyBudgetMinor: number;
+  funMoneyMinor?: number;
+  goals: AppGoal[];
+  topCategories: CategoryKey[];
+}
+
+export interface UserSettingsData {
+  reminderDaysBefore: number;
+  reminderTime: string; // HH:mm
+}
+
+export interface UserDoc {
+  uid: string;
+  displayName: string;
+  email: string;
+  photoURL: string | null;
+  currency: string;
+  onboardingCompleted: boolean;
+  profile: UserProfileData;
+  settings: UserSettingsData;
+  createdAt?: unknown;
+}
+
+export interface UserLookupDoc {
+  uid: string;
+  displayName: string;
+  photoURL: string | null;
+}
+
+export interface ExpenseItem {
+  name: string;
+  qty: number;
+  priceMinor: number;
+  category: CategoryKey;
+}
+
+export interface CategoryBreakdown {
+  category: CategoryKey;
+  amountMinor: number;
+}
+
+export interface PersonalExpense {
+  id: string;
+  title: string;
+  amountMinor: number;
+  category: CategoryKey;
+  date: string; // YYYY-MM-DD
+  note?: string;
+  source: 'manual' | 'scan';
+  merchant?: string;
+  items?: ExpenseItem[];
+  breakdown?: CategoryBreakdown[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type SubscriptionCycle = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+export type SubscriptionStatus = 'active' | 'paused' | 'cancelled';
+
+export interface SubscriptionDoc {
+  id: string;
+  name: string;
+  amountMinor: number;
+  cycle: SubscriptionCycle;
+  nextRenewalDate: string; // YYYY-MM-DD
+  autoRenew: boolean;
+  category: CategoryKey;
+  status: SubscriptionStatus;
+  notes?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type GroupType = 'group' | 'direct';
+
+export interface GroupMember {
+  name: string;
+  uid?: string;
+  email?: string;
+  isPlaceholder: boolean;
+}
+
+export interface GroupDoc {
+  id: string;
+  name: string;
+  type: GroupType;
+  currency: string;
+  createdBy: string;
+  members: Record<string, GroupMember>;
+  memberUids: string[];
+  pendingEmails: string[];
+  createdAt?: unknown;
+}
+
+export type SplitType = 'equal' | 'exact' | 'percent';
+
+export interface SplitShare {
+  memberId: string;
+  shareMinor: number;
+  percent?: number;
+}
+
+export interface SplitExpenseDoc {
+  id: string;
+  description: string;
+  totalMinor: number;
+  category: CategoryKey;
+  date: string; // YYYY-MM-DD
+  note?: string;
+  merchant?: string;
+  paidBy: string; // memberId
+  splitType: SplitType;
+  splits: SplitShare[];
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SettlementDoc {
+  id: string;
+  fromMemberId: string;
+  toMemberId: string;
+  amountMinor: number;
+  date: string; // YYYY-MM-DD
+  note?: string;
+  createdBy: string;
+  createdAt?: unknown;
+}
+
+export interface UnifiedExpenseEntry {
+  id: string;
+  kind: 'personal' | 'split';
+  title: string;
+  amountMinor: number; // your share for splits
+  fullAmountMinor?: number; // full bill for splits
+  category: CategoryKey;
+  date: string; // YYYY-MM-DD
+  note?: string;
+  groupId?: string;
+  groupName?: string;
+  currency: string;
+  breakdown?: CategoryBreakdown[];
+}
+
+export interface ScannedBillDraft {
+  merchant: string;
+  date: string;
+  currency: string;
+  items: ExpenseItem[];
+  taxMinor: number;
+  otherChargesMinor: number;
+  discountMinor: number;
+  totalMinor: number;
+}
