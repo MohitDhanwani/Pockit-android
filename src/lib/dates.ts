@@ -110,8 +110,10 @@ export function getPeriodRange(
       };
     }
     case 'custom': {
-      const s = customStart ? parseISO(customStart) : startOfMonth(referenceDate);
-      const e = customEnd ? parseISO(customEnd) : referenceDate;
+      let s = customStart ? parseISO(customStart) : startOfMonth(referenceDate);
+      let e = customEnd ? parseISO(customEnd) : referenceDate;
+      // A reversed range (end picked before start) would match nothing; swap it.
+      if (e.getTime() < s.getTime()) [s, e] = [e, s];
       const spanDays = Math.max(1, differenceInCalendarDays(e, s) + 1);
       const prevEnd = subDays(s, 1);
       const prevStart = subDays(prevEnd, spanDays - 1);

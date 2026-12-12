@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { PersonalExpense } from '../types';
 import { db } from './firebase';
+import { stripUndefinedDeep, withDeletedUndefined } from './firestoreUtils';
 
 export function subscribePersonalExpenses(
   uid: string,
@@ -50,8 +51,8 @@ export async function addPersonalExpense(
   };
   if (data.note) clean.note = data.note;
   if (data.merchant) clean.merchant = data.merchant;
-  if (data.items) clean.items = data.items;
-  if (data.breakdown) clean.breakdown = data.breakdown;
+  if (data.items) clean.items = stripUndefinedDeep(data.items);
+  if (data.breakdown) clean.breakdown = stripUndefinedDeep(data.breakdown);
 
   const ref = await addDoc(collection(db, 'users', uid, 'expenses'), clean);
   return ref.id;
@@ -64,9 +65,9 @@ export async function updatePersonalExpense(
 ): Promise<void> {
   const ref = doc(db, 'users', uid, 'expenses', id);
   await updateDoc(ref, {
-    ...data,
+    ...withDeletedUndefined(data),
     updatedAt: serverTimestamp(),
-  } as Record<string, unknown>);
+  });
 }
 
 export async function deletePersonalExpense(uid: string, id: string): Promise<void> {

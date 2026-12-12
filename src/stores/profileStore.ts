@@ -14,5 +14,7 @@ export const useProfileStore = create<ProfileState>((set) => ({
   loading: true,
   setProfile: (profile) => set({ profile, loading: false }),
   setLoading: (loading) => set({ loading }),
-  reset: () => set({ profile: null, loading: false }),
+  // loading stays true after reset: the next sign-in must not see
+  // "profile loaded & null" (which routed to onboarding for a frame).
+  reset: () => set({ profile: null, loading: true }),
 }));

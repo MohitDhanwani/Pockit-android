@@ -6,13 +6,12 @@ import { ScannedBillDraft } from '../types';
 
 const GeminiReceiptSchema = z.object({
   isReceipt: z.boolean(),
-  merchant: z.string().nullable(),
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .or(z.string().nullable()),
-  currency: z.string().nullable(),
+  merchant: z.string().nullish(),
+  // Optional fields use nullish(): RESPONSE_SCHEMA does not mark them required, so
+  // Gemini may omit them entirely; nullable() alone rejected `undefined` and turned
+  // every such (valid) receipt into a parse_error.
+  date: z.string().nullish(),
+  currency: z.string().nullish(),
   items: z
     .array(
       z.object({
@@ -20,15 +19,16 @@ const GeminiReceiptSchema = z.object({
         quantity: z.number().nullable().optional(),
         unitPrice: z.number().nullable().optional(),
         totalPrice: z.number(),
-        category: z.string(),
+        category: z.string().nullish(),
       })
     )
-    .default([]),
-  subtotal: z.number().nullable(),
-  tax: z.number().nullable(),
-  otherCharges: z.number().nullable(),
-  discount: z.number().nullable(),
-  total: z.number().nullable(),
+    .nullish()
+    .transform((v) => v ?? []),
+  subtotal: z.number().nullish(),
+  tax: z.number().nullish(),
+  otherCharges: z.number().nullish(),
+  discount: z.number().nullish(),
+  total: z.number().nullish(),
 });
 
 export type GeminiScanErrorCode =
@@ -36,14 +36,47 @@ export type GeminiScanErrorCode =
   | 'network'
   | 'rate_limit'
   | 'not_receipt'
-  | 'parse_error';
+  | 'parse_error'
+  | 'timeout'
+  | 'aborted';
 
 export class GeminiScanError extends Error {
   code: GeminiScanErrorCode;
-  constructor(code: GeminiScanErrorCode, message: string) {
+  /** HTTP status when the failure came from a Gemini response. */
+  status?: number;
+  constructor(code: GeminiScanErrorCode, message: string, extra: { status?: number } = {}) {
     super(message);
     this.code = code;
+    this.status = extra.status;
+    this.name = 'GeminiScanError';
   }
+}
+
+const REQUEST_TIMEOUT_MS = 45_000;
+const MAX_ATTEMPTS = 2;
+
+export interface ScanReceiptOptions {
+  /** Cancels the in-flight request (e.g. user leaves the scan screen). */
+  signal?: AbortSignal;
+  /** Per-attempt timeout; defaults to 45s. */
+  timeoutMs?: number;
+}
+
+/** ISO 4217 code from model output; "₹", "Rs", "" etc. fall back to the user's currency. */
+function normalizeCurrencyCode(raw: string | null | undefined, fallback: string): string {
+  const code = (raw ?? '').trim().toUpperCase();
+  if (code === 'RS' || code === 'RS.' || code === '₹') return 'INR';
+  return /^[A-Z]{3}$/.test(code) ? code : fallback.toUpperCase();
+}
+
+/** Real calendar date only (rejects 2026-13-45), else null. */
+function normalizeISODate(raw: string | null | undefined): string | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const [y, m, d] = raw.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+    ? raw
+    : null;
 }
 
 const RESPONSE_SCHEMA = {
@@ -81,7 +114,8 @@ async function callGeminiOnce(
   model: string,
   base64: string,
   mimeType: string,
-  categories: readonly string[]
+  categories: readonly string[],
+  options: ScanReceiptOptions = {}
 ): Promise<z.infer<typeof GeminiReceiptSchema>> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const prompt = [
@@ -94,9 +128,23 @@ async function callGeminiOnce(
     'Handle Indian bills (GST, CGST/SGST, service charge, Rs and ₹) and handwritten bills as best as possible.',
   ].join(' ');
 
+  if (options.signal?.aborted) {
+    throw new GeminiScanError('aborted', 'Scan cancelled.');
+  }
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const onExternalAbort = () => controller.abort();
+  options.signal?.addEventListener('abort', onExternalAbort);
+
   let response: Response;
+  let json: unknown;
   try {
     response = await fetch(endpoint, {
+      signal: controller.signal,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -123,11 +171,33 @@ async function callGeminiOnce(
         },
       }),
     });
-  } catch {
+
+    if (response.ok) {
+      try {
+        json = await response.json();
+      } catch {
+        if (controller.signal.aborted) throw new Error('aborted');
+        throw new GeminiScanError('parse_error', 'Invalid response from Gemini.');
+      }
+    }
+  } catch (err) {
+    if (err instanceof GeminiScanError) throw err;
+    if (timedOut) {
+      throw new GeminiScanError(
+        'timeout',
+        'Bill scan timed out. Please try again or enter manually.'
+      );
+    }
+    if (controller.signal.aborted) {
+      throw new GeminiScanError('aborted', 'Scan cancelled.');
+    }
     throw new GeminiScanError(
       'network',
       'Could not reach Gemini. Please check your internet connection.'
     );
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onExternalAbort);
   }
 
   if (response.status === 429) {
@@ -137,15 +207,33 @@ async function callGeminiOnce(
     );
   }
 
-  if (!response.ok) {
+  if (response.status === 401 || response.status === 403 || response.status === 404) {
     throw new GeminiScanError(
-      'network',
-      `Bill scan failed (${response.status}). Please try again or enter manually.`
+      'config_error',
+      `Gemini rejected the request (${response.status}). Check the API key and model name.`
     );
   }
 
-  const json = await response.json();
-  const rawText: string | undefined = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!response.ok) {
+    throw new GeminiScanError(
+      'network',
+      `Bill scan failed (${response.status}). Please try again or enter manually.`,
+      { status: response.status }
+    );
+  }
+
+  // Join every text part: responses can be split across parts (and thinking models
+  // may emit a non-answer part first), so parts[0] alone is not reliable.
+  const parts: { text?: unknown; thought?: unknown }[] =
+    (json as { candidates?: { content?: { parts?: unknown } }[] })?.candidates?.[0]
+      ?.content?.parts as { text?: unknown; thought?: unknown }[] ?? [];
+  const rawText = Array.isArray(parts)
+    ? parts
+        .filter((p) => typeof p?.text === 'string' && !p.thought)
+        .map((p) => p.text as string)
+        .join('')
+        .trim()
+    : '';
   if (!rawText) {
     throw new GeminiScanError('parse_error', 'Empty response from Gemini.');
   }
@@ -165,11 +253,21 @@ async function callGeminiOnce(
   return validated.data;
 }
 
+function isRetryable(err: unknown): boolean {
+  // Bad JSON / schema mismatch, transient network errors and 5xx (e.g. 503
+  // "model overloaded") are worth one more try; quota, config, other 4xx,
+  // not-a-receipt, timeout and user cancel are not.
+  if (!(err instanceof GeminiScanError)) return false;
+  if (err.code === 'parse_error') return true;
+  return err.code === 'network' && (err.status === undefined || err.status >= 500);
+}
+
 export async function scanReceipt(
   base64: string,
   mimeType: string,
   userCurrency: string,
-  categories: readonly string[] = CATEGORY_KEYS
+  categories: readonly string[] = CATEGORY_KEYS,
+  options: ScanReceiptOptions = {}
 ): Promise<ScannedBillDraft> {
   const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
   const model = process.env.EXPO_PUBLIC_GEMINI_MODEL || 'gemini-2.5-flash';
@@ -181,15 +279,15 @@ export async function scanReceipt(
     );
   }
 
-  let result: z.infer<typeof GeminiReceiptSchema>;
-  try {
-    result = await callGeminiOnce(apiKey, model, base64, mimeType, categories);
-  } catch (err) {
-    if (err instanceof GeminiScanError && err.code === 'parse_error') {
-      // One automatic retry on bad JSON
-      result = await callGeminiOnce(apiKey, model, base64, mimeType, categories);
-    } else {
-      throw err;
+  let result: z.infer<typeof GeminiReceiptSchema> | undefined;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      result = await callGeminiOnce(apiKey, model, base64, mimeType, categories, options);
+      break;
+    } catch (err) {
+      if (attempt >= MAX_ATTEMPTS || !isRetryable(err) || options.signal?.aborted) throw err;
+      await new Promise((r) => setTimeout(r, 800 * attempt));
+      if (options.signal?.aborted) throw new GeminiScanError('aborted', 'Scan cancelled.');
     }
   }
 
@@ -200,30 +298,36 @@ export async function scanReceipt(
     );
   }
 
-  const billCurrency = (result.currency || userCurrency).toUpperCase();
-  const safeDate =
-    result.date && /^\d{4}-\d{2}-\d{2}$/.test(result.date) ? result.date : todayISO();
+  const billCurrency = normalizeCurrencyCode(result.currency, userCurrency);
+  const safeDate = normalizeISODate(result.date) ?? todayISO();
+
+  // Amounts are parsed with the user's currency precision because the draft is
+  // reviewed and saved in the user's currency (the review screen warns on mismatch).
+  const toMinor = (n: number | null | undefined) =>
+    n == null ? 0 : parseToMinor(Math.abs(n), userCurrency);
 
   const items = result.items.map((item) => ({
     name: item.name,
     qty: item.quantity && item.quantity > 0 ? item.quantity : 1,
-    priceMinor: parseToMinor(item.totalPrice, userCurrency),
-    category: normalizeCategoryKey(item.category),
+    priceMinor: item.totalPrice > 0 ? parseToMinor(item.totalPrice, userCurrency) : 0,
+    category: normalizeCategoryKey(item.category ?? 'other'),
   }));
 
-  const taxMinor = result.tax ? parseToMinor(result.tax, userCurrency) : 0;
-  const otherChargesMinor = result.otherCharges
-    ? parseToMinor(result.otherCharges, userCurrency)
-    : 0;
-  const discountMinor = result.discount ? parseToMinor(result.discount, userCurrency) : 0;
+  const taxMinor = result.tax != null && result.tax > 0 ? toMinor(result.tax) : 0;
+  const otherChargesMinor =
+    result.otherCharges != null && result.otherCharges > 0 ? toMinor(result.otherCharges) : 0;
+  // Receipts often print discounts as negative numbers ("-50.00"); parseToMinor
+  // maps negatives to 0, which silently dropped the discount.
+  const discountMinor = toMinor(result.discount);
   const itemsSum = items.reduce((s, i) => s + i.priceMinor, 0);
+  const computedTotal = Math.max(0, itemsSum + taxMinor + otherChargesMinor - discountMinor);
+  // `total` may be omitted (undefined) as well as null; the old `!== null` check
+  // passed undefined into parseToMinor.
   const totalMinor =
-    result.total !== null
-      ? parseToMinor(result.total, userCurrency)
-      : Math.max(0, itemsSum + taxMinor + otherChargesMinor - discountMinor);
+    result.total != null && result.total > 0 ? toMinor(result.total) : computedTotal;
 
   return {
-    merchant: result.merchant || 'Scanned Bill',
+    merchant: result.merchant?.trim() || 'Scanned Bill',
     date: safeDate,
     currency: billCurrency,
     items,

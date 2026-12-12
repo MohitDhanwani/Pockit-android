@@ -2,14 +2,40 @@ import { CategoryKey } from '../constants/categories';
 import { getCurrencyInfo } from '../constants/currencies';
 import { CategoryBreakdown, ExpenseItem } from '../types';
 
+/**
+ * Parses a user-entered (or model-returned) decimal amount into integer minor units.
+ * Exact decimal-string arithmetic (no float multiplication), so "1.005" -> 101 cents.
+ * Accepts thousands separators ("1,234.50") and surrounding whitespace; extra decimals
+ * are rounded half-up to the currency's precision (JPY has 0 decimals).
+ * Returns 0 for anything that is not a plain non-negative decimal number
+ * (negative, NaN, "1e3", "0x10", "Infinity", empty, or beyond safe integer range).
+ */
 export function parseToMinor(input: string | number, currencyCode: string): number {
   const { decimals } = getCurrencyInfo(currencyCode);
-  const raw = typeof input === 'number' ? String(input) : input.replace(/,/g, '').trim();
-  if (!raw) return 0;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed < 0) return 0;
-  const factor = Math.pow(10, decimals);
-  return Math.round(parsed * factor);
+  let raw: string;
+  if (typeof input === 'number') {
+    if (!Number.isFinite(input) || input < 0) return 0;
+    // Shortest round-trip representation; tiny values (e.g. 1e-7) are expanded
+    // out of exponent notation, huge ones (>= 1e21) are rejected below.
+    raw = String(input);
+    if (/e-/i.test(raw)) raw = input.toFixed(20);
+  } else if (typeof input === 'string') {
+    raw = input.replace(/[,\s]/g, '');
+  } else {
+    return 0;
+  }
+  if (raw.startsWith('+')) raw = raw.slice(1);
+  const match = /^(\d*)(?:\.(\d*))?$/.exec(raw);
+  if (!match) return 0;
+  const intPart = match[1] ?? '';
+  const fracPart = match[2] ?? '';
+  if (!intPart && !fracPart) return 0;
+
+  const kept = fracPart.slice(0, decimals).padEnd(decimals, '0');
+  const roundUp = fracPart.length > decimals && fracPart.charCodeAt(decimals) >= 53; // '5'
+  const minor = Number((intPart || '0') + kept) + (roundUp ? 1 : 0);
+  if (!Number.isSafeInteger(minor)) return 0;
+  return minor;
 }
 
 export function minorToDecimalString(minor: number, currencyCode: string): string {

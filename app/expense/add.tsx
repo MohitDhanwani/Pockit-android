@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
+import { ChevronRight } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, HelperText, TextInput } from 'react-native-paper';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CategoryPickerModal } from '../../src/components/CategoryPickerModal';
 import { DateField } from '../../src/components/DateField';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
-import { CategoryKey, getCategoryInfo } from '../../src/constants/categories';
+import { PremiumButton } from '../../src/components/ui/PremiumButton';
+import { PremiumInput } from '../../src/components/ui/PremiumInput';
+import { CategoryIcon, CategoryKey, getCategoryInfo } from '../../src/constants/categories';
 import { getCurrencyInfo } from '../../src/constants/currencies';
 import { APP_COLORS } from '../../src/constants/theme';
 import { todayISO } from '../../src/lib/dates';
@@ -66,49 +68,49 @@ export default function AddExpenseScreen() {
     <View style={styles.screen}>
       <ScreenHeader title="Add Expense" />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <TextInput
-          mode="outlined"
+        <PremiumInput
           label={`Amount (${currencyInfo.symbol}) *`}
           keyboardType="decimal-pad"
           value={amountText}
           onChangeText={setAmountText}
+          placeholder="0.00"
         />
-        <TextInput
-          mode="outlined"
+        <PremiumInput
           label="Title *"
           value={title}
           onChangeText={setTitle}
           placeholder="e.g. Lunch, Uber, Groceries"
         />
-        <Button
-          mode="outlined"
-          icon={catInfo.icon}
-          onPress={() => setCatOpen(true)}
-          contentStyle={{ justifyContent: 'flex-start' }}
-        >
-          Category: {catInfo.label}
-        </Button>
+
+        <View style={{ gap: 6 }}>
+          <Text style={styles.label}>Category</Text>
+          <Pressable style={styles.catSelector} onPress={() => setCatOpen(true)}>
+            <View style={[styles.catBadge, { backgroundColor: `${catInfo.color}1E` }]}>
+              <CategoryIcon category={category} size={18} color={catInfo.color} />
+            </View>
+            <Text style={styles.catText}>{catInfo.label}</Text>
+            <ChevronRight size={18} color={APP_COLORS.textMuted} />
+          </Pressable>
+        </View>
 
         <DateField label="Date" value={date} onChange={setDate} />
 
-        <TextInput
-          mode="outlined"
+        <PremiumInput
           label="Note (optional)"
           value={note}
           onChangeText={setNote}
           multiline
-          numberOfLines={3}
+          placeholder="Add any details..."
         />
 
-        {error ? (
-          <HelperText type="error" visible>
-            {error}
-          </HelperText>
-        ) : null}
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-        <Button mode="contained" onPress={handleSave} loading={saving} disabled={saving}>
-          Save Expense
-        </Button>
+        <PremiumButton
+          title="Save Expense"
+          variant="primary"
+          onPress={handleSave}
+          loading={saving}
+        />
       </ScrollView>
 
       <CategoryPickerModal
@@ -130,6 +132,39 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
+    gap: 14,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: APP_COLORS.textSecondary,
+  },
+  catSelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
+    backgroundColor: APP_COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: APP_COLORS.border,
+    borderRadius: 12,
+    height: 48,
+    paddingHorizontal: 14,
+  },
+  catBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '500',
+    color: APP_COLORS.text,
+  },
+  errorText: {
+    color: APP_COLORS.danger,
+    fontSize: 13,
   },
 });

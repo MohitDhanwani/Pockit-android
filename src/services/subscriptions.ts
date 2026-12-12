@@ -11,6 +11,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { todayISO } from '../lib/dates';
+import { withDeletedUndefined } from './firestoreUtils';
 import { rollForwardRenewalDate } from '../lib/subscriptions';
 import { SubscriptionDoc } from '../types';
 import { db } from './firebase';
@@ -46,6 +47,7 @@ export async function addSubscription(
     amountMinor: data.amountMinor,
     cycle: data.cycle,
     nextRenewalDate: data.nextRenewalDate,
+    renewalAnchorDate: data.renewalAnchorDate ?? data.nextRenewalDate,
     autoRenew: data.autoRenew,
     category: data.category,
     status: data.status,
@@ -62,14 +64,26 @@ export async function updateSubscription(
   id: string,
   data: Partial<Omit<SubscriptionDoc, 'id' | 'createdAt'>>
 ): Promise<void> {
-  await updateDoc(doc(db, 'users', uid, 'subscriptions', id), {
-    ...data,
-    updatedAt: serverTimestamp(),
-  } as Record<string, unknown>);
+  const patch: Record<string, unknown> = { ...withDeletedUndefined(data) };
+  // A renewal date set explicitly (edit screen) re-anchors the series, unless the
+  // caller supplies the anchor itself (internal roll-forward keeps the old anchor).
+  if (data.nextRenewalDate && !('renewalAnchorDate' in data)) {
+    patch.renewalAnchorDate = data.nextRenewalDate;
+  }
+  patch.updatedAt = serverTimestamp();
+  await updateDoc(doc(db, 'users', uid, 'subscriptions', id), patch);
 }
 
 export async function deleteSubscription(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(db, 'users', uid, 'subscriptions', id));
+}
+
+/** The anchor is only usable if it is not after the current renewal date. */
+function pickRenewalAnchor(sub: SubscriptionDoc): string {
+  const anchor = sub.renewalAnchorDate;
+  return anchor && /^\d{4}-\d{2}-\d{2}$/.test(anchor) && anchor <= sub.nextRenewalDate
+    ? anchor
+    : sub.nextRenewalDate;
 }
 
 export async function rollForwardPastDueSubscriptions(
@@ -77,12 +91,22 @@ export async function rollForwardPastDueSubscriptions(
   subscriptions: SubscriptionDoc[]
 ): Promise<void> {
   const today = todayISO();
+  // Issue all writes together: awaiting each one serially stalls while offline
+  // (updateDoc only resolves on server ack), so later subs would never be rolled.
+  const writes: Promise<void>[] = [];
   for (const sub of subscriptions) {
     if (sub.status === 'active' && sub.autoRenew && sub.nextRenewalDate < today) {
-      const nextDate = rollForwardRenewalDate(sub.nextRenewalDate, sub.cycle, today);
+      const anchor = pickRenewalAnchor(sub);
+      const nextDate = rollForwardRenewalDate(anchor, sub.cycle, today);
       if (nextDate !== sub.nextRenewalDate) {
-        await updateSubscription(uid, sub.id, { nextRenewalDate: nextDate });
+        writes.push(
+          updateSubscription(uid, sub.id, {
+            nextRenewalDate: nextDate,
+            renewalAnchorDate: anchor,
+          })
+        );
       }
     }
   }
+  await Promise.all(writes);
 }

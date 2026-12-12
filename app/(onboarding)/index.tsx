@@ -1,19 +1,22 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
 import {
-  Button,
-  Chip,
-  HelperText,
-  Icon,
-  ProgressBar,
-  RadioButton,
-  Surface,
-  Text,
-  TextInput,
-} from 'react-native-paper';
+  BellRing,
+  Check,
+  PieChart,
+  PiggyBank,
+  Repeat,
+  Sparkles,
+  Users,
+} from 'lucide-react-native';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CATEGORIES, CategoryKey } from '../../src/constants/categories';
+import { Pill } from '../../src/components/ui/Pill';
+import { PremiumButton } from '../../src/components/ui/PremiumButton';
+import { PremiumInput } from '../../src/components/ui/PremiumInput';
+import { SpotlightCard } from '../../src/components/ui/SpotlightCard';
+import { CATEGORIES, CategoryIcon, CategoryKey } from '../../src/constants/categories';
 import { CURRENCIES, DEFAULT_CURRENCY, getCurrencyInfo } from '../../src/constants/currencies';
 import { APP_COLORS } from '../../src/constants/theme';
 import { formatMinor, minorToDecimalString, parseToMinor } from '../../src/lib/money';
@@ -24,11 +27,11 @@ import { AppGoal } from '../../src/types';
 
 const TOTAL_STEPS = 9;
 
-const GOAL_OPTIONS: Array<{ key: AppGoal; label: string; icon: string }> = [
-  { key: 'track_spending', label: 'Track spending', icon: 'chart-donut' },
-  { key: 'split_friends', label: 'Split with friends', icon: 'account-group' },
-  { key: 'track_subscriptions', label: 'Track subscriptions', icon: 'repeat' },
-  { key: 'save_more', label: 'Save more', icon: 'piggy-bank' },
+const GOAL_OPTIONS: { key: AppGoal; label: string; icon: typeof PieChart }[] = [
+  { key: 'track_spending', label: 'Track spending', icon: PieChart },
+  { key: 'split_friends', label: 'Split with friends', icon: Users },
+  { key: 'track_subscriptions', label: 'Track subscriptions', icon: Repeat },
+  { key: 'save_more', label: 'Save more', icon: PiggyBank },
 ];
 
 export default function OnboardingScreen() {
@@ -53,8 +56,7 @@ export default function OnboardingScreen() {
 
   const maxRecommendedBudgetMinor =
     incomeMinor > 0 ? Math.round(incomeMinor * (1 - savingsPercent / 100)) : 0;
-  const budgetExceedsHint =
-    incomeMinor > 0 && budgetMinor > maxRecommendedBudgetMinor;
+  const budgetExceedsHint = incomeMinor > 0 && budgetMinor > maxRecommendedBudgetMinor;
 
   const canGoNext = (): boolean => {
     if (step === 2) return Boolean(currency);
@@ -73,7 +75,6 @@ export default function OnboardingScreen() {
       return;
     }
 
-    // Pre-fill suggested fun money (10% of income) when entering step 6 if empty
     if (step === 5 && !funMoneyText && incomeMinor > 0) {
       const suggested = Math.round(incomeMinor * 0.1);
       setFunMoneyText(minorToDecimalString(suggested, currency));
@@ -134,318 +135,413 @@ export default function OnboardingScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text variant="labelMedium" style={styles.stepText}>
-          Step {step} of {TOTAL_STEPS}
-        </Text>
-        <ProgressBar progress={step / TOTAL_STEPS} color={APP_COLORS.primary} style={styles.progress} />
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {step === 1 && (
-          <View style={styles.stepBox}>
-            <Icon source="hand-wave-outline" size={48} color={APP_COLORS.primary} />
-            <Text variant="headlineSmall" style={styles.heading}>
-              Welcome, {user?.displayName?.split(' ')[0] || 'there'}!
+    <View style={styles.root}>
+      <LinearGradient
+        colors={['rgba(16, 185, 129, 0.12)', 'transparent']}
+        style={styles.topGlow}
+      />
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <View style={styles.stepRow}>
+            <Text style={styles.stepText}>
+              STEP {step} OF {TOTAL_STEPS}
             </Text>
-            <Text variant="bodyLarge" style={styles.body}>
-              Let&apos;s set up your whole money picture in under a minute: personal spending,
-              shared bills with friends, subscriptions, and a guilt-free fun money plan.
-            </Text>
+            <Text style={styles.stepPct}>{Math.round((step / TOTAL_STEPS) * 100)}%</Text>
           </View>
-        )}
-
-        {step === 2 && (
-          <View style={styles.stepBox}>
-            <Text variant="headlineSmall" style={styles.heading}>
-              Pick your currency
-            </Text>
-            <Text variant="bodyMedium" style={styles.body}>
-              Default is INR (₹). You can change this later in Settings.
-            </Text>
-            <RadioButton.Group onValueChange={setCurrency} value={currency}>
-              {CURRENCIES.map((c) => (
-                <RadioButton.Item
-                  key={c.code}
-                  label={`${c.symbol}  ${c.code} — ${c.name}`}
-                  value={c.code}
-                />
-              ))}
-            </RadioButton.Group>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${(step / TOTAL_STEPS) * 100}%` }]} />
           </View>
-        )}
+        </View>
 
-        {step === 3 && (
-          <View style={styles.stepBox}>
-            <Text variant="headlineSmall" style={styles.heading}>
-              Monthly income (optional)
-            </Text>
-            <Text variant="bodyMedium" style={styles.body}>
-              Helps us suggest a realistic budget and fun-money allowance.
-            </Text>
-            <TextInput
-              mode="outlined"
-              label={`Monthly income (${currencyInfo.symbol})`}
-              keyboardType="decimal-pad"
-              value={incomeText}
-              onChangeText={setIncomeText}
-              placeholder="e.g. 80000"
-            />
-          </View>
-        )}
-
-        {step === 4 && (
-          <View style={styles.stepBox}>
-            <Text variant="headlineSmall" style={styles.heading}>
-              Savings goal: {savingsPercent}%
-            </Text>
-            <Text variant="bodyMedium" style={styles.body}>
-              Choose how much of your income you aim to save each month (0% to 60%).
-            </Text>
-            <View style={styles.stepperRow}>
-              <Button
-                mode="outlined"
-                onPress={() => setSavingsPercent((p) => Math.max(0, p - 5))}
-              >
-                -5%
-              </Button>
-              <Text variant="headlineMedium" style={styles.percentDisplay}>
-                {savingsPercent}%
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {step === 1 && (
+            <View style={styles.stepBox}>
+              <View style={styles.heroIcon}>
+                <Sparkles size={26} color={APP_COLORS.primary} strokeWidth={2} />
+              </View>
+              <Text style={styles.heading}>
+                Welcome, {user?.displayName?.split(' ')[0] || 'there'}.
               </Text>
-              <Button
-                mode="outlined"
-                onPress={() => setSavingsPercent((p) => Math.min(60, p + 5))}
-              >
-                +5%
-              </Button>
+              <Text style={styles.body}>
+                Let&apos;s tailor your money workspace in under a minute — personal spending,
+                shared bills, subscriptions, and guilt-free fun money.
+              </Text>
             </View>
-            <View style={styles.chipWrap}>
-              {[0, 10, 20, 30, 40, 50, 60].map((val) => (
-                <Chip
-                  key={val}
-                  selected={savingsPercent === val}
-                  onPress={() => setSavingsPercent(val)}
-                >
-                  {val}%
-                </Chip>
-              ))}
-            </View>
-          </View>
-        )}
+          )}
 
-        {step === 5 && (
-          <View style={styles.stepBox}>
-            <Text variant="headlineSmall" style={styles.heading}>
-              Monthly spending budget
-            </Text>
-            <Text variant="bodyMedium" style={styles.body}>
-              One overall monthly target for your spending.
-            </Text>
-            <TextInput
-              mode="outlined"
-              label={`Monthly budget (${currencyInfo.symbol}) *`}
-              keyboardType="decimal-pad"
-              value={budgetText}
-              onChangeText={setBudgetText}
-              placeholder="e.g. 45000"
+          {step === 2 && (
+            <View style={styles.stepBox}>
+              <Text style={styles.heading}>Pick your currency</Text>
+              <Text style={styles.body}>
+                Default is INR (₹). One currency per account — changeable in Settings.
+              </Text>
+              <View style={{ gap: 8, marginTop: 4 }}>
+                {CURRENCIES.map((c) => {
+                  const active = currency === c.code;
+                  return (
+                    <Pressable
+                      key={c.code}
+                      onPress={() => setCurrency(c.code)}
+                      style={[styles.selectRow, active ? styles.selectRowActive : null]}
+                    >
+                      <Text style={[styles.currencySymbol, active ? { color: '#09090B' } : null]}>
+                        {c.symbol}
+                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.selectTitle, active ? { color: '#09090B' } : null]}>
+                          {c.code} · {c.name}
+                        </Text>
+                      </View>
+                      {active ? <Check size={18} color="#09090B" strokeWidth={2.5} /> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {step === 3 && (
+            <View style={styles.stepBox}>
+              <Text style={styles.heading}>Monthly income (optional)</Text>
+              <Text style={styles.body}>
+                Helps us suggest a balanced monthly budget and fun-money allowance.
+              </Text>
+              <PremiumInput
+                label={`Monthly income (${currencyInfo.symbol})`}
+                keyboardType="decimal-pad"
+                value={incomeText}
+                onChangeText={setIncomeText}
+                placeholder="e.g. 80000"
+              />
+            </View>
+          )}
+
+          {step === 4 && (
+            <View style={styles.stepBox}>
+              <Text style={styles.heading}>Savings goal</Text>
+              <Text style={styles.body}>
+                Target percentage of income to set aside each month (0% to 60%).
+              </Text>
+              <SpotlightCard glow>
+                <View style={styles.stepperRow}>
+                  <PremiumButton
+                    title="-5%"
+                    variant="secondary"
+                    compact
+                    onPress={() => setSavingsPercent((p) => Math.max(0, p - 5))}
+                  />
+                  <Text style={styles.percentDisplay}>{savingsPercent}%</Text>
+                  <PremiumButton
+                    title="+5%"
+                    variant="secondary"
+                    compact
+                    onPress={() => setSavingsPercent((p) => Math.min(60, p + 5))}
+                  />
+                </View>
+              </SpotlightCard>
+              <View style={styles.chipWrap}>
+                {[0, 10, 20, 30, 40, 50, 60].map((val) => (
+                  <Pill
+                    key={val}
+                    label={`${val}%`}
+                    active={savingsPercent === val}
+                    onPress={() => setSavingsPercent(val)}
+                  />
+                ))}
+              </View>
+            </View>
+          )}
+
+          {step === 5 && (
+            <View style={styles.stepBox}>
+              <Text style={styles.heading}>Monthly spending budget</Text>
+              <Text style={styles.body}>One overall monthly target for your spending.</Text>
+              <PremiumInput
+                label={`Monthly budget (${currencyInfo.symbol}) *`}
+                keyboardType="decimal-pad"
+                value={budgetText}
+                onChangeText={setBudgetText}
+                placeholder="e.g. 45000"
+              />
+              {budgetExceedsHint ? (
+                <View style={styles.hintCard}>
+                  <Text style={styles.hintText}>
+                    Heads up: this exceeds your income minus {savingsPercent}% savings (
+                    {formatMinor(maxRecommendedBudgetMinor, currency)}).
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          )}
+
+          {step === 6 && (
+            <View style={styles.stepBox}>
+              <Text style={styles.heading}>Guilt-free fun money</Text>
+              <Text style={styles.body}>
+                Money you can spend on enjoying life with zero guilt.
+                {incomeMinor > 0
+                  ? ` Suggested: ${formatMinor(Math.round(incomeMinor * 0.1), currency)} (10% of income).`
+                  : ''}
+              </Text>
+              <PremiumInput
+                label={`Fun money per month (${currencyInfo.symbol})`}
+                keyboardType="decimal-pad"
+                value={funMoneyText}
+                onChangeText={setFunMoneyText}
+                placeholder="e.g. 8000"
+              />
+            </View>
+          )}
+
+          {step === 7 && (
+            <View style={styles.stepBox}>
+              <Text style={styles.heading}>What do you want from the app?</Text>
+              <Text style={styles.body}>Pick at least one.</Text>
+              <View style={styles.chipWrap}>
+                {GOAL_OPTIONS.map((g) => {
+                  const active = goals.includes(g.key);
+                  const IconComp = g.icon;
+                  return (
+                    <Pill
+                      key={g.key}
+                      label={g.label}
+                      active={active}
+                      onPress={() => toggleGoal(g.key)}
+                      icon={
+                        <IconComp
+                          size={15}
+                          color={active ? '#09090B' : APP_COLORS.textSecondary}
+                          strokeWidth={2}
+                        />
+                      }
+                    />
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {step === 8 && (
+            <View style={styles.stepBox}>
+              <Text style={styles.heading}>Top spending categories</Text>
+              <Text style={styles.body}>
+                Select 1 to 5 categories you spend on most ({topCategories.length}/5).
+              </Text>
+              <View style={styles.chipWrap}>
+                {CATEGORIES.map((cat) => {
+                  const active = topCategories.includes(cat.key);
+                  return (
+                    <Pill
+                      key={cat.key}
+                      label={cat.label}
+                      active={active}
+                      onPress={() => toggleCategory(cat.key)}
+                      icon={
+                        <CategoryIcon
+                          category={cat.key}
+                          size={15}
+                          color={active ? '#09090B' : cat.color}
+                        />
+                      }
+                    />
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {step === 9 && (
+            <View style={styles.stepBox}>
+              <View style={styles.heroIcon}>
+                <BellRing size={26} color={APP_COLORS.primary} strokeWidth={2} />
+              </View>
+              <Text style={styles.heading}>Renewal reminders</Text>
+              <Text style={styles.body}>
+                Get notified before subscriptions renew or expire. You can skip this and enable it
+                later.
+              </Text>
+              <PremiumButton
+                title={
+                  notifGranted === true
+                    ? 'Notifications Enabled'
+                    : notifGranted === false
+                    ? 'Permission Denied (Can Enable in Settings)'
+                    : 'Enable Renewal Reminders'
+                }
+                variant={notifGranted === true ? 'emerald' : 'secondary'}
+                onPress={handleRequestNotif}
+              />
+            </View>
+          )}
+
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+        </ScrollView>
+
+        <View style={styles.footer}>
+          {step > 1 ? (
+            <PremiumButton title="Back" variant="ghost" onPress={handleBack} disabled={saving} />
+          ) : (
+            <View />
+          )}
+          {step < TOTAL_STEPS ? (
+            <PremiumButton title="Continue" variant="primary" onPress={handleNext} />
+          ) : (
+            <PremiumButton
+              title="Finish Setup"
+              variant="emerald"
+              onPress={handleFinish}
+              loading={saving}
             />
-            {budgetExceedsHint ? (
-              <Surface style={styles.hintCard} elevation={0}>
-                <Text variant="bodySmall" style={{ color: APP_COLORS.warning }}>
-                  Heads up: this exceeds your income minus {savingsPercent}% savings (
-                  {formatMinor(maxRecommendedBudgetMinor, currency)}).
-                </Text>
-              </Surface>
-            ) : null}
-          </View>
-        )}
-
-        {step === 6 && (
-          <View style={styles.stepBox}>
-            <Text variant="headlineSmall" style={styles.heading}>
-              Guilt-free fun money (optional)
-            </Text>
-            <Text variant="bodyMedium" style={styles.body}>
-              Money you can spend on enjoying life with zero guilt.
-              {incomeMinor > 0
-                ? ` Suggested: ${formatMinor(Math.round(incomeMinor * 0.1), currency)} (10% of income).`
-                : ''}
-            </Text>
-            <TextInput
-              mode="outlined"
-              label={`Fun money per month (${currencyInfo.symbol})`}
-              keyboardType="decimal-pad"
-              value={funMoneyText}
-              onChangeText={setFunMoneyText}
-              placeholder="e.g. 8000"
-            />
-          </View>
-        )}
-
-        {step === 7 && (
-          <View style={styles.stepBox}>
-            <Text variant="headlineSmall" style={styles.heading}>
-              What do you want from the app?
-            </Text>
-            <Text variant="bodyMedium" style={styles.body}>
-              Pick at least one.
-            </Text>
-            <View style={styles.chipWrap}>
-              {GOAL_OPTIONS.map((g) => (
-                <Chip
-                  key={g.key}
-                  selected={goals.includes(g.key)}
-                  showSelectedOverlay
-                  icon={g.icon}
-                  onPress={() => toggleGoal(g.key)}
-                >
-                  {g.label}
-                </Chip>
-              ))}
-            </View>
-          </View>
-        )}
-
-        {step === 8 && (
-          <View style={styles.stepBox}>
-            <Text variant="headlineSmall" style={styles.heading}>
-              Top spending categories
-            </Text>
-            <Text variant="bodyMedium" style={styles.body}>
-              Select 1 to 5 categories you spend on most ({topCategories.length}/5).
-            </Text>
-            <View style={styles.chipWrap}>
-              {CATEGORIES.map((cat) => (
-                <Chip
-                  key={cat.key}
-                  selected={topCategories.includes(cat.key)}
-                  showSelectedOverlay
-                  icon={cat.icon}
-                  onPress={() => toggleCategory(cat.key)}
-                >
-                  {cat.label}
-                </Chip>
-              ))}
-            </View>
-          </View>
-        )}
-
-        {step === 9 && (
-          <View style={styles.stepBox}>
-            <Icon source="bell-ring-outline" size={48} color={APP_COLORS.primary} />
-            <Text variant="headlineSmall" style={styles.heading}>
-              Renewal reminders
-            </Text>
-            <Text variant="bodyMedium" style={styles.body}>
-              Get notified before subscriptions renew or expire. You can skip this and enable it
-              later.
-            </Text>
-            <Button
-              mode="outlined"
-              icon="bell-check-outline"
-              onPress={handleRequestNotif}
-              style={{ marginTop: 8 }}
-            >
-              {notifGranted === true
-                ? 'Notifications Enabled'
-                : notifGranted === false
-                ? 'Permission Denied (Can Enable in Settings)'
-                : 'Enable Renewal Reminders'}
-            </Button>
-          </View>
-        )}
-
-        {error ? (
-          <HelperText type="error" visible style={{ marginTop: 8 }}>
-            {error}
-          </HelperText>
-        ) : null}
-      </ScrollView>
-
-      <View style={styles.footer}>
-        {step > 1 ? (
-          <Button mode="text" onPress={handleBack} disabled={saving}>
-            Back
-          </Button>
-        ) : (
-          <View />
-        )}
-        {step < TOTAL_STEPS ? (
-          <Button mode="contained" onPress={handleNext}>
-            Next
-          </Button>
-        ) : (
-          <Button mode="contained" onPress={handleFinish} loading={saving} disabled={saving}>
-            Finish Setup
-          </Button>
-        )}
-      </View>
-    </SafeAreaView>
+          )}
+        </View>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
     backgroundColor: APP_COLORS.background,
+  },
+  topGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 240,
+  },
+  container: {
+    flex: 1,
   },
   header: {
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  stepRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   stepText: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.9,
     color: APP_COLORS.textMuted,
-    marginBottom: 6,
   },
-  progress: {
-    height: 6,
-    borderRadius: 3,
+  stepPct: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: APP_COLORS.primaryLight,
+    fontVariant: ['tabular-nums'],
+  },
+  progressTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: APP_COLORS.surfaceElevated,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: APP_COLORS.primary,
+    borderRadius: 2,
   },
   content: {
     padding: 20,
     flexGrow: 1,
   },
   stepBox: {
-    gap: 12,
+    gap: 14,
+  },
+  heroIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: APP_COLORS.primaryContainer,
+    borderWidth: 1,
+    borderColor: APP_COLORS.borderGlow,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   heading: {
-    fontWeight: '700',
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: -0.7,
     color: APP_COLORS.text,
   },
   body: {
-    color: APP_COLORS.textMuted,
+    fontSize: 15,
     lineHeight: 22,
+    color: APP_COLORS.textMuted,
+  },
+  selectRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: APP_COLORS.surface,
+    borderWidth: 1,
+    borderColor: APP_COLORS.border,
+  },
+  selectRowActive: {
+    backgroundColor: '#FAFAFA',
+    borderColor: '#FAFAFA',
+  },
+  currencySymbol: {
+    width: 34,
+    fontSize: 16,
+    fontWeight: '700',
+    color: APP_COLORS.primaryLight,
+    textAlign: 'center',
+  },
+  selectTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: APP_COLORS.text,
   },
   stepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginVertical: 8,
   },
   percentDisplay: {
-    fontWeight: '700',
-    color: APP_COLORS.primary,
+    fontSize: 34,
+    fontWeight: '800',
+    color: APP_COLORS.text,
+    fontVariant: ['tabular-nums'],
   },
   chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 4,
   },
   hintCard: {
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     backgroundColor: APP_COLORS.warningContainer,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.3)',
+  },
+  hintText: {
+    fontSize: 13,
+    color: APP_COLORS.warning,
+  },
+  errorText: {
+    color: APP_COLORS.danger,
+    fontSize: 13,
+    marginTop: 8,
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: APP_COLORS.border,
-    backgroundColor: APP_COLORS.surface,
+    borderTopColor: APP_COLORS.borderSubtle,
+    backgroundColor: APP_COLORS.background,
   },
 });

@@ -10,6 +10,8 @@ interface GroupState {
   setGroupExpenses: (groupId: string, expenses: SplitExpenseDoc[]) => void;
   setGroupSettlements: (groupId: string, settlements: SettlementDoc[]) => void;
   setLoading: (loading: boolean) => void;
+  /** Drops cached expenses/settlements for a group the user is no longer in. */
+  removeGroupData: (groupId: string) => void;
   reset: () => void;
 }
 
@@ -28,6 +30,12 @@ export const useGroupStore = create<GroupState>((set) => ({
       settlementsByGroup: { ...state.settlementsByGroup, [groupId]: settlements },
     })),
   setLoading: (loading) => set({ loading }),
+  removeGroupData: (groupId) =>
+    set((state) => {
+      const { [groupId]: _exp, ...splitExpensesByGroup } = state.splitExpensesByGroup;
+      const { [groupId]: _set, ...settlementsByGroup } = state.settlementsByGroup;
+      return { splitExpensesByGroup, settlementsByGroup };
+    }),
   reset: () =>
     set({
       groups: [],

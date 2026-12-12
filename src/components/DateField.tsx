@@ -1,8 +1,8 @@
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { parseISO } from 'date-fns';
+import { Calendar } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import { Button, Text } from 'react-native-paper';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { APP_COLORS } from '../constants/theme';
 import { formatDisplayDate, toISODate } from '../lib/dates';
 
@@ -15,13 +15,10 @@ interface DateFieldProps {
 export function DateField({ label, value, onChange }: DateFieldProps) {
   const [showPicker, setShowPicker] = useState(false);
 
-  const dateValue = (() => {
-    try {
-      return parseISO(value);
-    } catch {
-      return new Date();
-    }
-  })();
+  // parseISO('') / malformed strings return an Invalid Date instead of throwing.
+  const parsed = value ? parseISO(value) : null;
+  const isValid = !!parsed && !Number.isNaN(parsed.getTime());
+  const dateValue = isValid ? parsed : new Date();
 
   const handleChange = (_event: DateTimePickerEvent, selected?: Date) => {
     if (Platform.OS === 'android') {
@@ -34,23 +31,25 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
 
   return (
     <View style={styles.container}>
-      <Text variant="labelMedium" style={styles.label}>
-        {label}
-      </Text>
-      <Button
-        mode="outlined"
-        icon="calendar"
-        onPress={() => setShowPicker(true)}
-        contentStyle={styles.buttonContent}
-        style={styles.button}
-      >
-        {formatDisplayDate(value)} ({value})
-      </Button>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable onPress={() => setShowPicker(true)} style={styles.box}>
+        <Calendar size={16} color={APP_COLORS.textMuted} strokeWidth={2} />
+        <Text style={styles.valueText}>
+          {isValid ? (
+            <>
+              {formatDisplayDate(value)} <Text style={styles.iso}>· {value}</Text>
+            </>
+          ) : (
+            <Text style={styles.iso}>Pick a date</Text>
+          )}
+        </Text>
+      </Pressable>
       {showPicker && (
         <DateTimePicker
           value={dateValue}
           mode="date"
           display="default"
+          themeVariant="dark"
           onChange={handleChange}
         />
       )}
@@ -60,16 +59,31 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 12,
+    gap: 6,
   },
   label: {
-    color: APP_COLORS.textMuted,
-    marginBottom: 4,
+    fontSize: 13,
+    fontWeight: '500',
+    color: APP_COLORS.textSecondary,
   },
-  button: {
+  box: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: APP_COLORS.surfaceElevated,
+    borderWidth: 1,
     borderColor: APP_COLORS.border,
+    borderRadius: 12,
+    height: 48,
+    paddingHorizontal: 14,
   },
-  buttonContent: {
-    justifyContent: 'flex-start',
+  valueText: {
+    fontSize: 15,
+    color: APP_COLORS.text,
+    fontWeight: '500',
+  },
+  iso: {
+    color: APP_COLORS.textMuted,
+    fontSize: 13,
   },
 });

@@ -1,17 +1,53 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { onAuthStateChanged } from 'firebase/auth';
-import React, { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { ActivityIndicator, PaperProvider, Text } from 'react-native-paper';
+import { KeyRound, Wallet } from 'lucide-react-native';
+import React, { useEffect, useRef } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { APP_COLORS, appTheme } from '../src/constants/theme';
+import { APP_COLORS, RADIUS, SPACE } from '../src/constants/theme';
 import { configureGoogleSignIn, ensureUserSetupAndClaimInvites } from '../src/services/auth';
 import { auth, isFirebaseConfigured } from '../src/services/firebase';
 import { startUserListeners, stopAllListeners } from '../src/services/listeners';
 import { resetAllStores } from '../src/stores';
 import { useAuthStore } from '../src/stores/authStore';
 import { useProfileStore } from '../src/stores/profileStore';
+
+/* ───────────────────────── Branded splash ───────────────────────── */
+
+function BrandSplash({ children }: { children?: React.ReactNode }) {
+  return (
+    <View style={styles.splash}>
+      <LinearGradient
+        colors={['rgba(16, 185, 129, 0.18)', 'rgba(129, 140, 248, 0.06)', 'rgba(9, 9, 11, 0)']}
+        locations={[0, 0.45, 1]}
+        style={styles.glow}
+        pointerEvents="none"
+      />
+      <View style={styles.brand}>
+        <LinearGradient
+          colors={['rgba(52, 211, 153, 0.55)', 'rgba(129, 140, 248, 0.25)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.markBorder}
+        >
+          <View style={styles.mark}>
+            <Wallet size={22} color={APP_COLORS.primaryLight} strokeWidth={1.8} />
+          </View>
+        </LinearGradient>
+        <Text style={styles.wordmark}>
+          money<Text style={{ color: APP_COLORS.primary }}>.</Text>
+        </Text>
+      </View>
+      {children ?? (
+        <ActivityIndicator style={styles.spinner} size="small" color={APP_COLORS.textMuted} />
+      )}
+    </View>
+  );
+}
+
+/* ───────────────────────── Auth gate ───────────────────────── */
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -20,22 +56,43 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const initialized = useAuthStore((s) => s.initialized);
   const profile = useProfileStore((s) => s.profile);
   const profileLoading = useProfileStore((s) => s.loading);
+  const currentUidRef = useRef<string | null>(null);
 
   useEffect(() => {
+    // Without config Firebase can't authenticate; the warning screen below is shown instead.
+    if (!isFirebaseConfigured) return;
+
     configureGoogleSignIn();
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
+        // Same user re-emitted (e.g. token/profile refresh): just refresh the User object.
+        // Re-flagging the profile as loading here would hang the splash, because
+        // startUserListeners() no-ops for an already-active uid and never clears it.
+        if (currentUidRef.current === firebaseUser.uid) {
+          useAuthStore.getState().setUser(firebaseUser);
+          return;
+        }
+        currentUidRef.current = firebaseUser.uid;
+
+        // Mark the profile as loading *before* exposing the user. After a sign-out the
+        // profile store is reset with loading=false, so without this the gate would see
+        // (user, no profile, not loading) and bounce an onboarded user to onboarding
+        // while ensureUserSetupAndClaimInvites() is still running.
+        useProfileStore.getState().setLoading(true);
         useAuthStore.getState().setUser(firebaseUser);
         try {
           await ensureUserSetupAndClaimInvites(firebaseUser);
         } catch (err) {
           console.warn('ensureUserSetupAndClaimInvites error:', err);
         }
+        // The user may have signed out (or switched) while we were awaiting.
+        if (auth.currentUser?.uid !== firebaseUser.uid) return;
         startUserListeners(firebaseUser.uid);
         useAuthStore.getState().setInitialized(true);
       } else {
+        currentUidRef.current = null;
         stopAllListeners();
-        resetAllStores();
+        resetAllStores(); // sets user=null, initialized=true
       }
     });
     return () => {
@@ -44,23 +101,26 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const ready = isFirebaseConfigured && initialized && !(user && profileLoading);
+
   useEffect(() => {
-    if (!initialized) return;
+    if (!ready) return;
 
     const inAuthGroup = segments[0] === '(auth)';
     const inOnboardingGroup = segments[0] === '(onboarding)';
 
     if (!user) {
       if (!inAuthGroup) {
+        // Clear the signed-in history (tabs, settings…) so Back from login can't return to it.
+        if (router.canDismiss()) router.dismissAll();
         router.replace('/(auth)/login');
       }
       return;
     }
 
-    if (profileLoading) return;
-
     if (!profile?.onboardingCompleted) {
       if (!inOnboardingGroup) {
+        if (router.canDismiss()) router.dismissAll();
         router.replace('/(onboarding)');
       }
       return;
@@ -69,61 +129,106 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (inAuthGroup || inOnboardingGroup || !segments[0]) {
       router.replace('/(tabs)');
     }
-  }, [initialized, user, profileLoading, profile?.onboardingCompleted, segments, router]);
+  }, [ready, user, profile?.onboardingCompleted, segments, router]);
 
   if (!isFirebaseConfigured) {
     return (
-      <View style={styles.center}>
-        <Text variant="titleMedium" style={styles.warnTitle}>
-          Firebase config missing
-        </Text>
-        <Text variant="bodyMedium" style={styles.warnText}>
-          Copy .env.example to .env and fill in your EXPO_PUBLIC_FIREBASE_* values, then restart with
-          npx expo start -c.
-        </Text>
-      </View>
+      <BrandSplash>
+        <View style={styles.configCard}>
+          <View style={styles.configHead}>
+            <KeyRound size={16} color={APP_COLORS.warning} strokeWidth={2.2} />
+            <Text style={styles.configTitle}>Firebase config missing</Text>
+          </View>
+          <Text style={styles.configText}>
+            Copy <Text style={styles.code}>.env.example</Text> to{' '}
+            <Text style={styles.code}>.env</Text>, fill in the{' '}
+            <Text style={styles.code}>EXPO_PUBLIC_FIREBASE_*</Text> values, then restart with{' '}
+            <Text style={styles.code}>npx expo start -c</Text>.
+          </Text>
+        </View>
+      </BrandSplash>
     );
   }
 
-  if (!initialized || (user && profileLoading)) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={APP_COLORS.primary} />
-      </View>
-    );
-  }
-
-  return <>{children}</>;
+  // Keep the navigator mounted (expo-router requires the root layout to render a navigator
+  // before any navigation) and cover it with the splash until auth + profile are resolved.
+  return (
+    <View style={styles.fill}>
+      {children}
+      {!ready ? (
+        <View style={StyleSheet.absoluteFill}>
+          <BrandSplash />
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <PaperProvider theme={appTheme}>
-        <StatusBar style="dark" />
+    <SafeAreaProvider style={styles.fill}>
+        <StatusBar style="light" />
         <AuthGate>
-          <Stack screenOptions={{ headerShown: false }} />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: 'slide_from_right',
+              contentStyle: { backgroundColor: APP_COLORS.background },
+            }}
+          >
+            <Stack.Screen name="index" options={{ animation: 'fade' }} />
+            <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+            <Stack.Screen name="(onboarding)" options={{ animation: 'fade' }} />
+            <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+          </Stack>
         </AuthGate>
-      </PaperProvider>
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  center: {
+  fill: { flex: 1, backgroundColor: APP_COLORS.background },
+  splash: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: APP_COLORS.background,
-    padding: 24,
+    padding: SPACE.xxl,
   },
-  warnTitle: {
-    fontWeight: '700',
-    marginBottom: 8,
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: '60%' },
+  brand: { alignItems: 'center', gap: SPACE.lg },
+  markBorder: { borderRadius: 18, padding: 1 },
+  mark: {
+    width: 56,
+    height: 56,
+    borderRadius: 17,
+    backgroundColor: APP_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wordmark: {
+    fontSize: 30,
+    fontWeight: '800',
+    letterSpacing: -1.2,
     color: APP_COLORS.text,
   },
-  warnText: {
-    textAlign: 'center',
-    color: APP_COLORS.textMuted,
+  spinner: { position: 'absolute', bottom: 72 },
+  configCard: {
+    marginTop: SPACE.xxl,
+    alignSelf: 'stretch',
+    padding: SPACE.lg,
+    borderRadius: RADIUS.lg,
+    backgroundColor: APP_COLORS.warningContainer,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.28)',
+    gap: SPACE.sm,
+  },
+  configHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  configTitle: { fontSize: 15, fontWeight: '700', color: APP_COLORS.text },
+  configText: { fontSize: 13, lineHeight: 19, color: APP_COLORS.textSecondary },
+  code: {
+    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+    fontSize: 12,
+    color: APP_COLORS.warning,
   },
 });

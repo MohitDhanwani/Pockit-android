@@ -74,6 +74,12 @@ export interface SubscriptionDoc {
   amountMinor: number;
   cycle: SubscriptionCycle;
   nextRenewalDate: string; // YYYY-MM-DD
+  /**
+   * Date the renewal series is anchored on (YYYY-MM-DD). Roll-forward computes
+   * anchor + k cycles so a 31st / Feb-29 renewal doesn't drift to the 28th forever.
+   * Optional for docs created before it existed (falls back to nextRenewalDate).
+   */
+  renewalAnchorDate?: string;
   autoRenew: boolean;
   category: CategoryKey;
   status: SubscriptionStatus;
@@ -156,6 +162,11 @@ export interface UnifiedExpenseEntry {
 export interface ScannedBillDraft {
   merchant: string;
   date: string;
+  /**
+   * Currency detected on the bill (informational). All *Minor amounts in the draft
+   * use the USER's currency precision, because the review screen edits/saves them
+   * in the user's currency; no FX conversion is done.
+   */
   currency: string;
   items: ExpenseItem[];
   taxMinor: number;

@@ -1,7 +1,7 @@
 import { format, startOfMonth, subMonths } from 'date-fns';
 import { CategoryKey, getCategoryInfo } from '../constants/categories';
 import { GroupDoc, PersonalExpense, SplitExpenseDoc, UnifiedExpenseEntry } from '../types';
-import { getUserMemberId } from './balances';
+import { getUserMemberIds } from './balances';
 
 export function buildUnifiedExpenses(
   personalExpenses: PersonalExpense[],
@@ -27,12 +27,16 @@ export function buildUnifiedExpenses(
   }
 
   for (const group of groups) {
-    const memberId = getUserMemberId(group, uid);
-    if (!memberId) continue;
+    // A user can be represented by more than one memberId (direct entry plus a
+    // claimed placeholder); their share is the sum across all of them.
+    const myMemberIds = new Set(getUserMemberIds(group, uid));
+    if (myMemberIds.size === 0) continue;
     const groupSplits = splitExpensesByGroup[group.id] ?? [];
     for (const se of groupSplits) {
-      const mySplit = se.splits.find((s) => s.memberId === memberId);
-      const myShare = mySplit?.shareMinor ?? 0;
+      // Paying for others without being a participant is not the user's spend.
+      const myShare = (se.splits ?? [])
+        .filter((s) => myMemberIds.has(s.memberId))
+        .reduce((sum, s) => sum + (Number.isFinite(s.shareMinor) ? s.shareMinor : 0), 0);
       if (myShare <= 0) continue;
 
       entries.push({
@@ -98,7 +102,10 @@ export function computeCategoryPie(entries: UnifiedExpenseEntry[]): CategorySlic
   const totals = new Map<CategoryKey, number>();
 
   for (const entry of entries) {
-    if (entry.breakdown && entry.breakdown.length > 0) {
+    // Only trust a scan breakdown that still adds up to the expense amount; after
+    // the amount is edited the stored breakdown is stale and would skew the pie.
+    const breakdownSum = entry.breakdown?.reduce((s, b) => s + b.amountMinor, 0) ?? 0;
+    if (entry.breakdown && entry.breakdown.length > 0 && breakdownSum === entry.amountMinor) {
       for (const b of entry.breakdown) {
         totals.set(b.category, (totals.get(b.category) ?? 0) + b.amountMinor);
       }

@@ -4,6 +4,7 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -13,7 +14,9 @@ import {
   serverTimestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
+import { assertSplitsMatchTotal } from '../lib/splits';
 import {
   GroupDoc,
   GroupMember,
@@ -22,7 +25,8 @@ import {
   SplitExpenseDoc,
   UserLookupDoc,
 } from '../types';
-import { db } from './firebase';
+import { auth, db } from './firebase';
+import { stripUndefinedDeep, withDeletedUndefined } from './firestoreUtils';
 
 function makePlaceholderId(): string {
   return `ph_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
@@ -129,12 +133,18 @@ export async function createGroup(params: {
   };
   const memberUids = new Set<string>([params.createdBy]);
   const pendingEmails = new Set<string>();
+  const seenEmails = new Set<string>();
 
   for (const input of params.membersInput) {
     const emailLower = input.email?.trim().toLowerCase();
     if (emailLower) {
-      if (emailLower === params.creatorEmail.toLowerCase()) continue;
+      if (emailLower === params.creatorEmail.trim().toLowerCase()) continue;
+      // The same email entered twice would otherwise create two placeholders that
+      // both get claimed by one user.
+      if (seenEmails.has(emailLower)) continue;
+      seenEmails.add(emailLower);
       const existing = await lookupUserByEmail(emailLower);
+      if (existing && existing.uid === params.createdBy) continue;
       if (existing) {
         members[existing.uid] = {
           name: existing.displayName || input.name.trim() || emailLower,
@@ -175,6 +185,12 @@ export async function createGroup(params: {
   return ref.id;
 }
 
+async function getGroupMembers(groupId: string): Promise<Record<string, GroupMember>> {
+  const snap = await getDoc(doc(db, 'groups', groupId));
+  if (!snap.exists()) throw new Error('Group not found.');
+  return ((snap.data() as Partial<GroupDoc>).members ?? {}) as Record<string, GroupMember>;
+}
+
 export async function addMemberToGroup(
   groupId: string,
   input: NewMemberInput
@@ -183,7 +199,20 @@ export async function addMemberToGroup(
   const groupRef = doc(db, 'groups', groupId);
 
   if (emailLower) {
-    const existing = await lookupUserByEmail(emailLower);
+    const [existing, members] = await Promise.all([
+      lookupUserByEmail(emailLower),
+      getGroupMembers(groupId),
+    ]);
+    // Re-adding someone already in the group would create a second member entry
+    // (duplicate placeholder, or a direct entry next to a claimed placeholder) and
+    // split that person's balance across two rows.
+    const already = Object.values(members).some(
+      (m) =>
+        m.email?.toLowerCase() === emailLower || (existing != null && m.uid === existing.uid)
+    );
+    if (already) {
+      throw new Error('This person is already in the group.');
+    }
     if (existing) {
       await updateDoc(groupRef, {
         [`members.${existing.uid}`]: {
@@ -222,22 +251,60 @@ export async function updatePlaceholderMember(
   updates: { name: string; email?: string }
 ): Promise<void> {
   const groupRef = doc(db, 'groups', groupId);
+  const snap = await getDoc(groupRef);
+  if (!snap.exists()) throw new Error('Group not found.');
+  const group = snap.data() as Omit<GroupDoc, 'id'>;
+  const members = group.members ?? {};
+  const current = members[memberId];
+  if (!current) throw new Error('Member not found.');
+
   const emailLower = updates.email?.trim().toLowerCase();
   const patch: Record<string, unknown> = {
     [`members.${memberId}.name`]: updates.name.trim(),
   };
 
-  if (emailLower) {
-    const existing = await lookupUserByEmail(emailLower);
-    if (existing) {
-      patch[`members.${memberId}.uid`] = existing.uid;
-      patch[`members.${memberId}.email`] = emailLower;
-      patch[`members.${memberId}.isPlaceholder`] = false;
-      patch.memberUids = arrayUnion(existing.uid);
+  // Only unclaimed placeholders can have their email changed / be linked to a user.
+  const oldEmail = current.email?.toLowerCase();
+  if (!current.uid && emailLower !== oldEmail) {
+    const existing = emailLower ? await lookupUserByEmail(emailLower) : null;
+    if (existing && Object.entries(members).some(([id, m]) => id === existing.uid || m.uid === existing.uid)) {
+      throw new Error('That person is already a member of this group.');
+    }
+    if (
+      emailLower &&
+      Object.entries(members).some(([id, m]) => id !== memberId && m.email?.toLowerCase() === emailLower)
+    ) {
+      throw new Error('Another member already uses that email.');
+    }
+
+    let pending = (group.pendingEmails ?? []).slice();
+    // Drop the placeholder's previous invite email unless another unclaimed member
+    // still uses it; a stale entry keeps granting that address read access.
+    if (
+      oldEmail &&
+      !Object.entries(members).some(
+        ([id, m]) => id !== memberId && !m.uid && m.email?.toLowerCase() === oldEmail
+      )
+    ) {
+      pending = pending.filter((e) => e !== oldEmail);
+    }
+
+    if (!emailLower) {
+      // Email cleared: remove it from the member instead of silently keeping it.
+      patch[`members.${memberId}.email`] = deleteField();
     } else {
       patch[`members.${memberId}.email`] = emailLower;
-      patch.pendingEmails = arrayUnion(emailLower);
+      if (existing) {
+        // Linked straight to a real user: they're a member now, not a pending invite.
+        patch[`members.${memberId}.uid`] = existing.uid;
+        patch[`members.${memberId}.isPlaceholder`] = false;
+        patch.memberUids = arrayUnion(existing.uid);
+        pending = pending.filter((e) => e !== emailLower);
+      } else if (!pending.includes(emailLower)) {
+        pending.push(emailLower);
+      }
     }
+    patch.pendingEmails = pending;
   }
 
   await updateDoc(groupRef, patch);
@@ -247,6 +314,7 @@ export async function addSplitExpense(
   groupId: string,
   data: Omit<SplitExpenseDoc, 'id' | 'createdAt' | 'updatedAt'>
 ): Promise<string> {
+  assertSplitsMatchTotal(data.totalMinor, data.splits);
   const clean: Record<string, unknown> = {
     description: data.description,
     totalMinor: data.totalMinor,
@@ -254,7 +322,7 @@ export async function addSplitExpense(
     date: data.date,
     paidBy: data.paidBy,
     splitType: data.splitType,
-    splits: data.splits,
+    splits: stripUndefinedDeep(data.splits),
     createdBy: data.createdBy,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -270,10 +338,13 @@ export async function updateSplitExpense(
   expenseId: string,
   data: Partial<Omit<SplitExpenseDoc, 'id' | 'createdAt'>>
 ): Promise<void> {
+  if (data.totalMinor !== undefined && data.splits !== undefined) {
+    assertSplitsMatchTotal(data.totalMinor, data.splits);
+  }
   await updateDoc(doc(db, 'groups', groupId, 'splitExpenses', expenseId), {
-    ...data,
+    ...withDeletedUndefined(data),
     updatedAt: serverTimestamp(),
-  } as Record<string, unknown>);
+  });
 }
 
 export async function deleteSplitExpense(groupId: string, expenseId: string): Promise<void> {
@@ -284,6 +355,12 @@ export async function addSettlement(
   groupId: string,
   data: Omit<SettlementDoc, 'id' | 'createdAt'>
 ): Promise<string> {
+  if (!Number.isSafeInteger(data.amountMinor) || data.amountMinor <= 0) {
+    throw new Error('Settlement amount must be greater than zero.');
+  }
+  if (data.fromMemberId === data.toMemberId) {
+    throw new Error('Payer and receiver must be different people.');
+  }
   const clean: Record<string, unknown> = {
     fromMemberId: data.fromMemberId,
     toMemberId: data.toMemberId,
@@ -301,14 +378,31 @@ export async function deleteSettlement(groupId: string, settlementId: string): P
   await deleteDoc(doc(db, 'groups', groupId, 'settlements', settlementId));
 }
 
+const BATCH_LIMIT = 450; // Firestore caps a batch at 500 writes.
+
 export async function deleteGroup(groupId: string): Promise<void> {
-  const expSnaps = await getDocs(collection(db, 'groups', groupId, 'splitExpenses'));
-  for (const d of expSnaps.docs) {
-    await deleteDoc(d.ref);
+  const groupRef = doc(db, 'groups', groupId);
+  const groupSnap = await getDoc(groupRef);
+  if (!groupSnap.exists()) return;
+  // Rules only let the creator delete the group doc, but any member may delete the
+  // sub-collection docs. Check first so a non-creator can't wipe all expenses and
+  // settlements and then fail on the final delete.
+  const createdBy = (groupSnap.data() as Partial<GroupDoc>).createdBy;
+  if (!auth.currentUser || createdBy !== auth.currentUser.uid) {
+    throw new Error('Only the group creator can delete this group.');
   }
-  const setSnaps = await getDocs(collection(db, 'groups', groupId, 'settlements'));
-  for (const d of setSnaps.docs) {
-    await deleteDoc(d.ref);
+
+  const [expSnaps, setSnaps] = await Promise.all([
+    getDocs(collection(db, 'groups', groupId, 'splitExpenses')),
+    getDocs(collection(db, 'groups', groupId, 'settlements')),
+  ]);
+  const refs = [...expSnaps.docs, ...setSnaps.docs].map((d) => d.ref);
+  // Sub-collection docs first (rules check membership via the parent doc), chunked
+  // to stay under the per-batch write limit; the group doc goes last.
+  for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + BATCH_LIMIT)) batch.delete(ref);
+    await batch.commit();
   }
-  await deleteDoc(doc(db, 'groups', groupId));
+  await deleteDoc(groupRef);
 }

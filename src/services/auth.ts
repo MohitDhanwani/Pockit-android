@@ -16,6 +16,8 @@ import {
 import { DEFAULT_CURRENCY } from '../constants/currencies';
 import { GroupDoc, UserDoc } from '../types';
 import { auth, db } from './firebase';
+import { withDeletedUndefined } from './firestoreUtils';
+import { cancelAllSubscriptionReminders } from './notifications';
 
 let googleConfigured = false;
 
@@ -36,10 +38,25 @@ export function configureGoogleSignIn(): void {
  * 2. Create/update userLookup/{emailLower}.
  * 3. Claim pending invites in groups where pendingEmails contains emailLower.
  */
-export async function ensureUserSetupAndClaimInvites(user: User): Promise<UserDoc> {
+// signInWithGoogle() and the onAuthStateChanged handler both call this for the
+// same sign-in; share one in-flight run per uid so setup/claims don't race
+// (double user-doc creation, duplicate claim updates).
+const setupInFlight = new Map<string, Promise<UserDoc>>();
+
+export function ensureUserSetupAndClaimInvites(user: User): Promise<UserDoc> {
+  const existing = setupInFlight.get(user.uid);
+  if (existing) return existing;
+  const run = runUserSetupAndClaimInvites(user).finally(() => {
+    setupInFlight.delete(user.uid);
+  });
+  setupInFlight.set(user.uid, run);
+  return run;
+}
+
+async function runUserSetupAndClaimInvites(user: User): Promise<UserDoc> {
   const uid = user.uid;
   const emailLower = (user.email ?? '').trim().toLowerCase();
-  const displayName = user.displayName ?? emailLower.split('@')[0] ?? 'User';
+  const displayName = user.displayName?.trim() || emailLower.split('@')[0] || 'User';
   const photoURL = user.photoURL ?? null;
 
   const userRef = doc(db, 'users', uid);
@@ -133,10 +150,13 @@ export async function updateUserProfile(
   patch: Partial<Pick<UserDoc, 'currency' | 'onboardingCompleted' | 'profile' | 'settings'>>
 ): Promise<void> {
   const userRef = doc(db, 'users', uid);
-  await updateDoc(userRef, patch as Record<string, unknown>);
+  await updateDoc(userRef, withDeletedUndefined(patch));
 }
 
 export async function signOutUser(): Promise<void> {
+  // Reminders are device-local; without this the previous account's renewal
+  // reminders kept firing after sign-out (or for the next account on this device).
+  await cancelAllSubscriptionReminders();
   try {
     await GoogleSignin.signOut();
   } catch {
