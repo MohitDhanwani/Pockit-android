@@ -31,10 +31,22 @@
         "expo-image-picker",
         {
           "cameraPermission": "Allow Pockit to use the camera to scan bills and receipts.",
-          "photosPermission": "Allow Pockit to access your photos to scan bills and receipts."
+          "photosPermission": "Allow Pockit to access your photos to scan bills and receipts.",
+          "microphonePermission": false
         }
       ],
       "expo-notifications"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "2bd5dcc9-9a76-4973-838e-f606025c5e1f"
+      }
+    },
+    "owner": "mohitd27"
   }
 }
