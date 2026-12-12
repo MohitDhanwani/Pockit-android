@@ -47,6 +47,14 @@
         "projectId": "2bd5dcc9-9a76-4973-838e-f606025c5e1f"
       }
     },
-    "owner": "mohitd27"
+    "owner": "mohitd27",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/2bd5dcc9-9a76-4973-838e-f606025c5e1f",
+      "checkAutomatically": "ON_ERROR_RECOVERY",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

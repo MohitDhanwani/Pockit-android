@@ -191,3 +191,64 @@ test('parsed draft converts amounts to minor units and keeps line items', async 
   assert.equal(draft.items[1].priceMinor, 12050);
   assert.equal(draft.taxMinor, 2103);
 });
+
+// ---------- totals add up ----------
+
+const GST_BILL = {
+  isReceipt: true,
+  merchant: 'Spice Garden',
+  date: '2026-12-05',
+  currency: 'INR',
+  items: [
+    { name: 'Paneer Tikka', quantity: 2, unitPrice: 280, totalPrice: 560, category: 'food' },
+    { name: 'Butter Naan', quantity: 4, unitPrice: 45, totalPrice: 180, category: 'food' },
+    { name: 'Dal Makhani', quantity: 1, unitPrice: 240, totalPrice: 240, category: 'food' },
+    { name: 'Veg Biryani', quantity: 1, unitPrice: 260, totalPrice: 260, category: 'food' },
+    { name: 'Masala Chaas', quantity: 3, unitPrice: 60, totalPrice: 180, category: 'food' },
+    { name: 'Gulab Jamun', quantity: 2, unitPrice: 70, totalPrice: 140, category: 'food' },
+  ],
+  subtotal: 1560,
+  tax: 81.9,
+  otherCharges: 78,
+  discount: -100,
+  roundOff: -0.9,
+  total: 1619,
+};
+
+const addsUp = (d: Awaited<ReturnType<typeof scanReceipt>>) =>
+  d.items.reduce((s, i) => s + i.priceMinor, 0) + d.taxMinor + d.otherChargesMinor - d.discountMinor;
+
+test('scanned GST bill with round-off adds up exactly to the printed total', async () => {
+  mockGemini({ [DEFAULT_GEMINI_MODEL]: okReceipt(GST_BILL) });
+  const d = await scanReceipt('BASE64', 'image/jpeg', 'INR');
+  assert.equal(d.totalMinor, 161900);
+  assert.equal(addsUp(d), d.totalMinor);
+  assert.equal(d.reconcile, 'exact');
+  assert.equal(calls.length, 1, 'no second read needed');
+});
+
+test('a reading that does not add up is re-read, and the consistent reading wins', async () => {
+  const bad = { ...GST_BILL, otherCharges: 118.95 }; // tax half counted as a charge
+  mockGemini({ [DEFAULT_GEMINI_MODEL]: [okReceipt(bad), okReceipt(GST_BILL)] });
+  const d = await scanReceipt('BASE64', 'image/jpeg', 'INR');
+  assert.equal(calls.length, 2);
+  assert.equal(d.reconcile, 'exact');
+  assert.equal(addsUp(d), 161900);
+});
+
+test('if both readings disagree, the draft is flagged for the user', async () => {
+  const bad = { ...GST_BILL, total: 1608 };
+  mockGemini({ [DEFAULT_GEMINI_MODEL]: okReceipt(bad) });
+  const d = await scanReceipt('BASE64', 'image/jpeg', 'INR');
+  assert.equal(calls.length, 2);
+  assert.equal(d.reconcile, 'mismatch');
+  assert.equal(d.totalMinor, 160800);
+});
+
+test('a dropped round-off is absorbed without a second read', async () => {
+  mockGemini({ [DEFAULT_GEMINI_MODEL]: okReceipt({ ...GST_BILL, roundOff: null }) });
+  const d = await scanReceipt('BASE64', 'image/jpeg', 'INR');
+  assert.equal(calls.length, 1);
+  assert.equal(d.reconcile, 'rounding');
+  assert.equal(addsUp(d), 161900);
+});

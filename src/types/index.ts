@@ -41,6 +41,10 @@ export interface UserDoc {
 export interface AppConfigDoc {
   paused: boolean;
   message?: string;
+  /** Builds below this versionCode must download the new APK. */
+  minBuild?: number;
+  downloadUrl?: string;
+  updateMessage?: string;
   updatedAt?: unknown;
   updatedBy?: string;
 }
@@ -201,4 +205,9 @@ export interface ScannedBillDraft {
   otherChargesMinor: number;
   discountMinor: number;
   totalMinor: number;
+  /**
+   * Whether the scanned numbers add up to the printed total (see lib/receipt.ts).
+   * 'mismatch' means even a second read disagreed: the user should check.
+   */
+  reconcile?: 'exact' | 'rounding' | 'mismatch';
 }

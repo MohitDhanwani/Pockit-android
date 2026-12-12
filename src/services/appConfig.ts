@@ -9,27 +9,45 @@ import {
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
+import { AppConfigValues } from '../stores/appConfigStore';
 import { AppConfigDoc } from '../types';
 import { db } from './firebase';
 
 /**
- * Global switches live in config/app. Only emails in EXPO_PUBLIC_ADMIN_EMAILS may
- * write it: firestore.rules carries the same list (synced by `npm run rules:sync`),
- * so the switch can't be flipped from a modified client.
+ * Global switches live in config/app. Anyone can read it (the update screen has to
+ * work before sign-in, and it holds no private data); only emails in
+ * EXPO_PUBLIC_ADMIN_EMAILS may write it, enforced by firestore.rules
+ * (synced by `npm run rules:sync`).
  */
 const configRef = () => doc(db, 'config', 'app');
 
 export function subscribeAppConfig(
-  onData: (config: { paused: boolean; message: string }) => void,
+  onData: (config: AppConfigValues) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
   return onSnapshot(
     configRef(),
     (snap) => {
       const data = snap.exists() ? (snap.data() as Partial<AppConfigDoc>) : {};
-      onData({ paused: data.paused === true, message: data.message?.trim() ?? '' });
+      onData({
+        paused: data.paused === true,
+        message: data.message?.trim() ?? '',
+        minBuild:
+          typeof data.minBuild === 'number' && Number.isInteger(data.minBuild) ? data.minBuild : 0,
+        downloadUrl: data.downloadUrl?.trim() ?? '',
+        updateMessage: data.updateMessage?.trim() ?? '',
+      });
     },
     onError
+  );
+}
+
+/** Merge-writes so the pause switch and the update settings never overwrite each other. */
+async function writeConfig(patch: Partial<AppConfigDoc>, adminEmail: string): Promise<void> {
+  await setDoc(
+    configRef(),
+    { ...patch, updatedAt: serverTimestamp(), updatedBy: adminEmail },
+    { merge: true }
   );
 }
 
@@ -38,13 +56,27 @@ export async function setAppPaused(params: {
   message: string;
   adminEmail: string;
 }): Promise<void> {
-  const payload: AppConfigDoc = {
-    paused: params.paused,
-    message: params.message.trim().slice(0, 280),
-    updatedAt: serverTimestamp(),
-    updatedBy: params.adminEmail,
-  };
-  await setDoc(configRef(), payload);
+  await writeConfig(
+    { paused: params.paused, message: params.message.trim().slice(0, 280) },
+    params.adminEmail
+  );
+}
+
+/** Builds below `minBuild` must download the app from `downloadUrl`. 0 removes it. */
+export async function setRequiredBuild(params: {
+  minBuild: number;
+  downloadUrl: string;
+  updateMessage: string;
+  adminEmail: string;
+}): Promise<void> {
+  await writeConfig(
+    {
+      minBuild: Math.max(0, Math.floor(params.minBuild)),
+      downloadUrl: params.downloadUrl.trim().slice(0, 500),
+      updateMessage: params.updateMessage.trim().slice(0, 280),
+    },
+    params.adminEmail
+  );
 }
 
 export interface AdminStats {

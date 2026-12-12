@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import {
   ChevronRight,
+  Download,
   MessageSquareText,
   PauseCircle,
   PlayCircle,
@@ -12,7 +13,8 @@ import {
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { APP_COLORS, RADIUS, SPACE } from '../constants/theme';
-import { AdminStats, getAdminStats, setAppPaused } from '../services/appConfig';
+import { CURRENT_BUILD } from '../hooks/useAppAccess';
+import { AdminStats, getAdminStats, setAppPaused, setRequiredBuild } from '../services/appConfig';
 import { useAppConfigStore } from '../stores/appConfigStore';
 import { useAuthStore } from '../stores/authStore';
 import { IconTile, Toggle } from './ui';
@@ -136,6 +138,8 @@ export function AdminPanel() {
         ) : null}
       </View>
 
+      <AppVersionCard adminEmail={adminEmail} />
+
       <View style={styles.card}>
         <View style={styles.statsHead}>
           <Text style={styles.rowTitle}>Growth</Text>
@@ -179,6 +183,121 @@ function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; va
 }
 
 /** Dashboard notice for the admin while the app is paused for everyone else. */
+/**
+ * Forces everyone on an older build to download the new APK. Workflow: install the
+ * new build on this phone, paste its download link, tap "Require this build".
+ */
+function AppVersionCard({ adminEmail }: { adminEmail: string }) {
+  const minBuild = useAppConfigStore((s) => s.minBuild);
+  const liveUrl = useAppConfigStore((s) => s.downloadUrl);
+  const liveNote = useAppConfigStore((s) => s.updateMessage);
+  // null = not edited, so the fields follow the live values.
+  const [urlDraft, setUrlDraft] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
+  const url = urlDraft ?? liveUrl;
+  const note = noteDraft ?? liveNote;
+  const [saving, setSaving] = useState(false);
+
+  const save = async (nextMin: number) => {
+    setSaving(true);
+    try {
+      await setRequiredBuild({ minBuild: nextMin, downloadUrl: url, updateMessage: note, adminEmail });
+      setUrlDraft(null);
+      setNoteDraft(null);
+    } catch (err) {
+      Alert.alert(
+        'Could not save',
+        err instanceof Error ? err.message : 'Check your connection and that the rules are deployed.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const requireThisBuild = () => {
+    if (CURRENT_BUILD == null) return;
+    if (!/^https?:\/\/\S+$/i.test(url.trim())) {
+      Alert.alert('Add the download link', 'Paste the link to the new APK (from the EAS build page) first.');
+      return;
+    }
+    Alert.alert(
+      `Require build ${CURRENT_BUILD}?`,
+      'Everyone on an older build will be asked to download the update before they can use the app.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Require', style: 'destructive', onPress: () => void save(CURRENT_BUILD!) },
+      ]
+    );
+  };
+
+  const changed = url.trim() !== liveUrl || note.trim() !== liveNote;
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.row}>
+        <IconTile color={APP_COLORS.accent} size={38}>
+          <Download size={18} color={APP_COLORS.accent} />
+        </IconTile>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.rowTitle}>App version</Text>
+          <Text style={styles.rowSub}>
+            {`This phone: build ${CURRENT_BUILD ?? '— (dev)'} · `}
+            {minBuild > 0 ? `Required: build ${minBuild}` : 'No minimum set'}
+          </Text>
+        </View>
+        {saving ? <ActivityIndicator color={APP_COLORS.textMuted} /> : null}
+      </View>
+
+      <View style={styles.divider} />
+      <Text style={styles.inputLabel}>Download link for the new version</Text>
+      <TextInput
+        value={url}
+        onChangeText={setUrlDraft}
+        placeholder="https://expo.dev/artifacts/eas/…apk"
+        placeholderTextColor={APP_COLORS.textMuted}
+        style={[styles.input, styles.inputSingle]}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        maxLength={500}
+      />
+      <Text style={styles.inputLabel}>Message on the update screen (optional)</Text>
+      <TextInput
+        value={note}
+        onChangeText={setNoteDraft}
+        placeholder="e.g. Bill scanning totals fixed."
+        placeholderTextColor={APP_COLORS.textMuted}
+        style={styles.input}
+        maxLength={280}
+        multiline
+      />
+
+      <View style={styles.btnRow}>
+        {CURRENT_BUILD != null && CURRENT_BUILD !== minBuild ? (
+          <Pressable style={styles.inlineBtn} onPress={requireThisBuild} disabled={saving}>
+            <Text style={styles.inlineBtnText}>{`Require build ${CURRENT_BUILD}`}</Text>
+          </Pressable>
+        ) : null}
+        {minBuild > 0 && changed ? (
+          <Pressable style={styles.inlineBtn} onPress={() => void save(minBuild)} disabled={saving}>
+            <Text style={styles.inlineBtnText}>Save link & message</Text>
+          </Pressable>
+        ) : null}
+        {minBuild > 0 ? (
+          <Pressable style={styles.inlineBtn} onPress={() => void save(0)} disabled={saving}>
+            <Text style={styles.inlineBtnText}>Stop requiring</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Text style={styles.hint}>
+        {CURRENT_BUILD == null
+          ? 'Open this in an installed build (not the dev server) to set a required version.'
+          : 'Bug fixes sent with `eas update` install by themselves. Use this only after a new APK build.'}
+      </Text>
+    </View>
+  );
+}
+
 export function AdminPausedBanner() {
   const isAdmin = useAppConfigStore((s) => s.isAdmin);
   const paused = useAppConfigStore((s) => s.paused);
@@ -223,6 +342,8 @@ const styles = StyleSheet.create({
     padding: SPACE.md,
     textAlignVertical: 'top',
   },
+  inputSingle: { minHeight: 0 },
+  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
   inlineBtn: {
     alignSelf: 'flex-start',
     paddingVertical: 8,

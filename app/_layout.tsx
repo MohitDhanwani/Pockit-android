@@ -7,8 +7,11 @@ import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MaintenanceScreen } from '../src/components/MaintenanceScreen';
+import { UpdateRequiredScreen } from '../src/components/UpdateRequiredScreen';
 import { APP_COLORS, RADIUS, SPACE } from '../src/constants/theme';
-import { resolveAppAccess } from '../src/lib/engagement';
+import { useAppAccess } from '../src/hooks/useAppAccess';
+import { useOtaUpdates } from '../src/hooks/useOtaUpdates';
+import { subscribeAppConfig } from '../src/services/appConfig';
 import { configureGoogleSignIn, ensureUserSetupAndClaimInvites } from '../src/services/auth';
 import { auth, isFirebaseConfigured } from '../src/services/firebase';
 import { startUserListeners, stopAllListeners } from '../src/services/listeners';
@@ -60,10 +63,23 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const profile = useProfileStore((s) => s.profile);
   const profileLoading = useProfileStore((s) => s.loading);
   const currentUidRef = useRef<string | null>(null);
-  const paused = useAppConfigStore((s) => s.paused);
   const pauseMessage = useAppConfigStore((s) => s.message);
-  const isAdmin = useAppConfigStore((s) => s.isAdmin);
-  const adminChecked = useAppConfigStore((s) => s.adminChecked);
+  const downloadUrl = useAppConfigStore((s) => s.downloadUrl);
+  const updateMessage = useAppConfigStore((s) => s.updateMessage);
+  const access = useAppAccess();
+
+  // Bug-fix releases (`eas update`) install themselves quietly.
+  useOtaUpdates();
+
+  // Global switches (pause, required build). Readable before sign-in so an outdated
+  // build is stopped at the login screen too. On error the app stays usable.
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+    return subscribeAppConfig(
+      (config) => useAppConfigStore.getState().setConfig(config),
+      (err) => console.warn('[config] listener error:', err)
+    );
+  }, []);
 
   useEffect(() => {
     // Without config Firebase can't authenticate; the warning screen below is shown instead.
@@ -157,10 +173,6 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // App paused from the admin account: non-admins get the maintenance screen but stay
-  // signed in; admins keep the full app. Signed-out users still reach login.
-  const access = resolveAppAccess({ signedIn: !!user, paused, adminChecked, isAdmin });
-
   // Keep the navigator mounted (expo-router requires the root layout to render a navigator
   // before any navigation) and cover it with the splash until auth + profile are resolved.
   // The navigator also stays mounted under the maintenance screen, so resuming drops the
@@ -168,12 +180,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   return (
     <View style={styles.fill}>
       {children}
-      {ready && access === 'paused' ? (
+      {access === 'update_required' ? (
+        // Outdated build: covers everything, login included (admins are exempt).
+        <View style={StyleSheet.absoluteFill}>
+          <UpdateRequiredScreen downloadUrl={downloadUrl} message={updateMessage} />
+        </View>
+      ) : ready && access === 'paused' ? (
         <View style={StyleSheet.absoluteFill}>
           <MaintenanceScreen message={pauseMessage} />
         </View>
       ) : null}
-      {!ready ? (
+      {!ready && access !== 'update_required' ? (
         <View style={StyleSheet.absoluteFill}>
           <BrandSplash />
         </View>

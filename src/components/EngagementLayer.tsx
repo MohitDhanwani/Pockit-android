@@ -2,9 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePathname } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { resolveAppAccess, shouldPromptFeedback } from '../lib/engagement';
+import { useAppAccess } from '../hooks/useAppAccess';
+import { shouldPromptFeedback } from '../lib/engagement';
 import { dismissFeedback } from '../services/engagement';
-import { useAppConfigStore } from '../stores/appConfigStore';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
 import { FeedbackModal } from './FeedbackModal';
@@ -21,13 +21,10 @@ export function EngagementLayer() {
   const pathname = usePathname();
   const user = useAuthStore((s) => s.user);
   const profile = useProfileStore((s) => s.profile);
-  const paused = useAppConfigStore((s) => s.paused);
-  const isAdmin = useAppConfigStore((s) => s.isAdmin);
-  const adminChecked = useAppConfigStore((s) => s.adminChecked);
+  const access = useAppAccess();
 
   const uid = user?.uid;
-  const blocked =
-    resolveAppAccess({ signedIn: !!user, paused, isAdmin, adminChecked }) === 'paused';
+  const blocked = access === 'paused' || access === 'update_required';
   const onTabRoot = TAB_ROOTS.has(pathname);
 
   /* Feedback sheet after enough active use ── */

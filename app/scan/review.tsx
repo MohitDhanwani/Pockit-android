@@ -64,6 +64,8 @@ interface ItemRow {
   qtyText: string;
   priceText: string;
   category: CategoryKey;
+  /** Last valid quantity, so changing qty can rescale the line amount. */
+  lastQty: number;
 }
 
 let rowSeq = 0;
@@ -99,6 +101,7 @@ export default function ScanReviewScreen() {
       qtyText: String(it.qty),
       priceText: minorToDecimalString(it.priceMinor, userCurrency),
       category: it.category,
+      lastQty: Math.max(1, Math.round(it.qty)),
     }))
   );
   const [taxText, setTaxText] = useState(
@@ -113,6 +116,9 @@ export default function ScanReviewScreen() {
   const [totalText, setTotalText] = useState(
     draft ? minorToDecimalString(draft.totalMinor, userCurrency) : '0'
   );
+  // The total follows items + tax + charges − discount unless the user typed their
+  // own, or the scan didn't add up (then Gemini's printed total is kept and flagged).
+  const [totalEdited, setTotalEdited] = useState(draft?.reconcile === 'mismatch');
 
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [splitPickerOpen, setSplitPickerOpen] = useState(false);
@@ -157,9 +163,9 @@ export default function ScanReviewScreen() {
   const taxMinor = parseToMinor(taxText, userCurrency);
   const chargesMinor = parseToMinor(chargesText, userCurrency);
   const discountMinor = parseToMinor(discountText, userCurrency);
-  const totalMinor = parseToMinor(totalText, userCurrency);
   const itemsSumMinor = items.reduce((s, it) => s + it.priceMinor, 0);
   const computedTotal = Math.max(0, itemsSumMinor + taxMinor + chargesMinor - discountMinor);
+  const totalMinor = totalEdited ? parseToMinor(totalText, userCurrency) : computedTotal;
   // Without line items there is nothing to reconcile against — don't nag.
   const mismatch = items.length > 0 && Math.abs(computedTotal - totalMinor) > 1;
   const billCurrency = normalizeCurrency(draft.currency);
@@ -178,8 +184,27 @@ export default function ScanReviewScreen() {
         qtyText: '1',
         priceText: '',
         category: 'other',
+        lastQty: 1,
       },
     ]);
+
+  /** Quantity change rescales the line amount (amounts are line totals). */
+  const changeQty = (row: ItemRow, text: string) => {
+    const qtyText = text.replace(/[^0-9]/g, '');
+    const qty = Number(qtyText);
+    if (!(qty >= 1) || qty === row.lastQty) {
+      updateRow(row.key, { qtyText });
+      return;
+    }
+    const price = parseToMinor(row.priceText, userCurrency);
+    updateRow(row.key, {
+      qtyText,
+      lastQty: qty,
+      ...(price > 0
+        ? { priceText: minorToDecimalString(Math.round((price / row.lastQty) * qty), userCurrency) }
+        : {}),
+    });
+  };
 
   const getBreakdown = () => {
     const breakdown = computeScanBreakdown(items, totalMinor, items[0]?.category ?? 'other');
@@ -306,7 +331,7 @@ export default function ScanReviewScreen() {
               title="Totals don't add up"
               body={`Items + tax + charges − discount = ${formatMinor(computedTotal, userCurrency)}, but the bill total is ${formatMinor(totalMinor, userCurrency)}.`}
               actionLabel={`Use ${formatMinor(computedTotal, userCurrency)}`}
-              onAction={() => setTotalText(minorToDecimalString(computedTotal, userCurrency))}
+              onAction={() => setTotalEdited(false)}
             />
           ) : null}
 
@@ -354,13 +379,9 @@ export default function ScanReviewScreen() {
                         <Text style={styles.itemCat}>Qty</Text>
                         <TextInput
                           value={row.qtyText}
-                          onChangeText={(v) =>
-                            updateRow(row.key, {
-                              qtyText: v.replace(/[^0-9]/g, ''),
-                            })
-                          }
+                          onChangeText={(v) => changeQty(row, v)}
                           onEndEditing={() => {
-                            if (!(Number(row.qtyText) >= 1)) updateRow(row.key, { qtyText: '1' });
+                            if (!(Number(row.qtyText) >= 1)) updateRow(row.key, { qtyText: String(row.lastQty) });
                           }}
                           keyboardType="number-pad"
                           selectionColor={APP_COLORS.primary}
@@ -437,11 +458,19 @@ export default function ScanReviewScreen() {
             <PremiumInput
               label={`Bill total (${currencyInfo.symbol})`}
               keyboardType="decimal-pad"
-              value={totalText}
-              onChangeText={setTotalText}
+              value={totalEdited ? totalText : minorToDecimalString(computedTotal, userCurrency)}
+              onChangeText={(v) => {
+                setTotalEdited(true);
+                setTotalText(v);
+              }}
               left={<Coins size={16} color={APP_COLORS.textMuted} />}
               style={styles.totalInput}
             />
+            <Text style={styles.totalHint}>
+              {totalEdited
+                ? 'Entered by you. Use the button above to match the items again.'
+                : 'Updates automatically as you edit items, tax, charges or discount.'}
+            </Text>
           </FadeIn>
 
           {error ? <Banner tone="danger" title="Can't continue" body={error} /> : null}
@@ -750,6 +779,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: APP_COLORS.text,
   },
+  totalHint: { fontSize: 12, color: APP_COLORS.textMuted, marginTop: 6, paddingHorizontal: 4 },
   totalInput: {
     fontSize: 17,
     fontWeight: '700',

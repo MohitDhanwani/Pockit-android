@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CATEGORY_KEYS, normalizeCategoryKey } from '../constants/categories';
 import { todayISO } from '../lib/dates';
 import { parseToMinor } from '../lib/money';
+import { fixLineTotal, reconcileReceipt } from '../lib/receipt';
 import { ScannedBillDraft } from '../types';
 
 const GeminiReceiptSchema = z.object({
@@ -28,6 +29,7 @@ const GeminiReceiptSchema = z.object({
   tax: z.number().nullish(),
   otherCharges: z.number().nullish(),
   discount: z.number().nullish(),
+  roundOff: z.number().nullish(),
   total: z.number().nullish(),
 });
 
@@ -134,6 +136,7 @@ const RESPONSE_SCHEMA = {
     tax: { type: 'NUMBER', nullable: true },
     otherCharges: { type: 'NUMBER', nullable: true },
     discount: { type: 'NUMBER', nullable: true },
+    roundOff: { type: 'NUMBER', nullable: true },
     total: { type: 'NUMBER', nullable: true },
   },
   required: ['isReceipt', 'merchant', 'date', 'currency', 'items', 'total'],
@@ -156,6 +159,16 @@ async function callGeminiOnce(
     `Classify each item into exactly one category key from this list: ${categories.join(', ')}.`,
     'Set isReceipt to false if the image is not a receipt, invoice, or bill.',
     'Handle Indian bills (GST, CGST/SGST, service charge, Rs and ₹) and handwritten bills as best as possible.',
+    'Indian bills write dates as DD/MM/YYYY (05/12/2026 is 5 December 2026).',
+    'Field rules, so the numbers add up exactly to the printed total:',
+    'items[].totalPrice is the line amount from the amount column (quantity × rate), not the rate; unitPrice is the rate.',
+    'tax is the SUM of every tax line (CGST + SGST + IGST + VAT + cess).',
+    'otherCharges is the sum of non-tax charges only (service charge, delivery, packaging, tip). Never include any tax in it.',
+    'discount is the total discount as a positive number.',
+    'roundOff is the round-off line exactly as printed, keeping its sign (e.g. -0.90 or 0.40), else null.',
+    'total is the final amount payable (grand total / net amount).',
+    'Never count the same printed amount in more than one field.',
+    'Before answering, check that the sum of item totals + tax + otherCharges − discount + roundOff equals total; if it does not, re-read the numbers from the image (especially the total) and correct them.',
   ].join(' ');
 
   if (options.signal?.aborted) {
@@ -357,6 +370,26 @@ export async function scanReceipt(
     );
   }
 
+  let draft = toDraft(result, userCurrency);
+
+  // The numbers don't add up to the printed total: read the bill once more and keep
+  // whichever reading adds up. Costs a second call only for these bills.
+  if (draft.reconcile === 'mismatch' && !options.signal?.aborted) {
+    try {
+      const second = await callGeminiOnce(apiKey, workingModel ?? models[0], base64, mimeType, categories, options);
+      if (second.isReceipt) {
+        const retry = toDraft(second, userCurrency);
+        if (retry.reconcile !== 'mismatch') draft = retry;
+      }
+    } catch (err) {
+      if (options.signal?.aborted) throw err;
+      // Keep the first reading; the review screen flags the mismatch.
+    }
+  }
+  return draft;
+}
+
+function toDraft(result: z.infer<typeof GeminiReceiptSchema>, userCurrency: string): ScannedBillDraft {
   const billCurrency = normalizeCurrencyCode(result.currency, userCurrency);
   const safeDate = normalizeISODate(result.date) ?? todayISO();
 
@@ -365,34 +398,42 @@ export async function scanReceipt(
   const toMinor = (n: number | null | undefined) =>
     n == null ? 0 : parseToMinor(Math.abs(n), userCurrency);
 
-  const items = result.items.map((item) => ({
-    name: item.name,
-    qty: item.quantity && item.quantity > 0 ? item.quantity : 1,
-    priceMinor: item.totalPrice > 0 ? parseToMinor(item.totalPrice, userCurrency) : 0,
-    category: normalizeCategoryKey(item.category ?? 'other'),
-  }));
+  const items = result.items.map((item) => {
+    const qty = item.quantity && item.quantity > 0 ? item.quantity : 1;
+    const line = item.totalPrice > 0 ? parseToMinor(item.totalPrice, userCurrency) : 0;
+    const unit = item.unitPrice != null && item.unitPrice > 0 ? toMinor(item.unitPrice) : null;
+    return {
+      name: item.name,
+      qty,
+      priceMinor: fixLineTotal(qty, unit, line),
+      category: normalizeCategoryKey(item.category ?? 'other'),
+    };
+  });
 
-  const taxMinor = result.tax != null && result.tax > 0 ? toMinor(result.tax) : 0;
-  const otherChargesMinor =
-    result.otherCharges != null && result.otherCharges > 0 ? toMinor(result.otherCharges) : 0;
-  // Receipts often print discounts as negative numbers ("-50.00"); parseToMinor
-  // maps negatives to 0, which silently dropped the discount.
-  const discountMinor = toMinor(result.discount);
-  const itemsSum = items.reduce((s, i) => s + i.priceMinor, 0);
-  const computedTotal = Math.max(0, itemsSum + taxMinor + otherChargesMinor - discountMinor);
-  // `total` may be omitted (undefined) as well as null; the old `!== null` check
-  // passed undefined into parseToMinor.
-  const totalMinor =
-    result.total != null && result.total > 0 ? toMinor(result.total) : computedTotal;
+  // Receipts often print discounts as negative numbers ("-50.00"); toMinor takes
+  // the absolute value so the discount isn't dropped.
+  const roundOff = result.roundOff ?? 0;
+  const reconciled = reconcileReceipt({
+    itemsSumMinor: items.reduce((s, i) => s + i.priceMinor, 0),
+    taxMinor: result.tax != null && result.tax > 0 ? toMinor(result.tax) : 0,
+    chargesMinor:
+      result.otherCharges != null && result.otherCharges > 0 ? toMinor(result.otherCharges) : 0,
+    discountMinor: toMinor(result.discount),
+    roundOffMinor: roundOff < 0 ? -toMinor(roundOff) : toMinor(roundOff),
+    // `total` may be omitted (undefined) as well as null.
+    totalMinor: result.total != null && result.total > 0 ? toMinor(result.total) : 0,
+    minorPerUnit: parseToMinor(1, userCurrency),
+  });
 
   return {
     merchant: result.merchant?.trim() || 'Scanned Bill',
     date: safeDate,
     currency: billCurrency,
     items,
-    taxMinor,
-    otherChargesMinor,
-    discountMinor,
-    totalMinor,
+    taxMinor: reconciled.taxMinor,
+    otherChargesMinor: reconciled.otherChargesMinor,
+    discountMinor: reconciled.discountMinor,
+    totalMinor: reconciled.totalMinor,
+    reconcile: reconciled.status,
   };
 }

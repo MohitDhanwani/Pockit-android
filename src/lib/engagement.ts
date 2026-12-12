@@ -5,7 +5,7 @@
 
 /* ───────────────────────── Pause switch ───────────────────────── */
 
-export type AppAccess = 'open' | 'paused' | 'admin_override';
+export type AppAccess = 'open' | 'paused' | 'admin_override' | 'update_required';
 
 export interface AppAccessInput {
   signedIn: boolean;
@@ -14,16 +14,21 @@ export interface AppAccessInput {
   /** Whether the admin check for the signed-in email has finished. */
   adminChecked: boolean;
   isAdmin: boolean;
+  /** This build is older than config/app.minBuild (see lib/appUpdate.ts). */
+  updateRequired?: boolean;
 }
 
 /**
- * - Signed-out users always reach the login screen, so an admin can sign back in
- *   while the app is paused.
- * - The maintenance screen is only shown once we *know* the user is not an admin;
- *   while that check is pending the app stays open, so the admin never sees the
- *   pause screen flash or gets locked out.
+ * - An outdated build is blocked everywhere, login screen included, so nobody keeps
+ *   using it; a signed-in admin is never blocked (they can always fix the setting).
+ * - Signed-out users otherwise always reach the login screen, so an admin can sign
+ *   back in while the app is paused.
+ * - The pause screen is only shown once we *know* the user is not an admin; while
+ *   that check is pending the app stays open, so the admin never sees it flash.
  */
 export function resolveAppAccess(input: AppAccessInput): AppAccess {
+  const admin = input.signedIn && input.isAdmin;
+  if (input.updateRequired && !admin) return 'update_required';
   if (!input.signedIn || !input.paused) return 'open';
   if (input.isAdmin) return 'admin_override';
   if (!input.adminChecked) return 'open';

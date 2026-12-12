@@ -30,14 +30,26 @@ service cloud.firestore {
 
     // ── App-wide switches (pause the app for everyone but admins) ──
     match /config/{docId} {
-      allow read: if signedIn();
+      // Public: the "update required" screen must work before sign-in. The doc only
+      // holds the pause flag, a minimum build number, a download link and messages.
+      allow read: if true;
       allow write: if isAdmin()
         && docId == 'app'
-        && request.resource.data.keys().hasOnly(['paused', 'message', 'updatedAt', 'updatedBy'])
-        && request.resource.data.paused is bool
+        && request.resource.data.keys().hasOnly([
+             'paused', 'message', 'minBuild', 'downloadUrl', 'updateMessage',
+             'updatedAt', 'updatedBy'])
+        && (!('paused' in request.resource.data) || request.resource.data.paused is bool)
         && (!('message' in request.resource.data)
             || (request.resource.data.message is string
-                && request.resource.data.message.size() <= 280));
+                && request.resource.data.message.size() <= 280))
+        && (!('minBuild' in request.resource.data)
+            || (request.resource.data.minBuild is int && request.resource.data.minBuild >= 0))
+        && (!('downloadUrl' in request.resource.data)
+            || (request.resource.data.downloadUrl is string
+                && request.resource.data.downloadUrl.size() <= 500))
+        && (!('updateMessage' in request.resource.data)
+            || (request.resource.data.updateMessage is string
+                && request.resource.data.updateMessage.size() <= 280));
     }
 
     // ── In-app feedback (one doc per user, can be revised) ──
