@@ -4,12 +4,6 @@ import test from 'node:test';
 import {
   FEEDBACK_AFTER_ACTIVE_MS,
   FEEDBACK_SNOOZE_MS,
-  REFERRAL_CODE_LENGTH,
-  buildShareMessage,
-  canRedeemReferral,
-  generateReferralCode,
-  isValidReferralCodeFormat,
-  normalizeReferralCode,
   resolveAppAccess,
   shouldPromptFeedback,
 } from '../engagement';
@@ -49,46 +43,6 @@ test('signed-out users always reach login while paused, so the admin can sign in
     resolveAppAccess({ signedIn: false, paused: true, adminChecked: true, isAdmin: false }),
     'open'
   );
-});
-
-// ---------- referral codes ----------
-
-test('referral code uses name prefix and a fixed length from the safe alphabet', () => {
-  let i = 0;
-  const seq = [0.1, 0.5, 0.9, 0.3];
-  const code = generateReferralCode('Mohit Dhanwani', () => seq[i++ % seq.length]);
-  assert.equal(code.length, REFERRAL_CODE_LENGTH);
-  assert.ok(code.startsWith('MHT') || code.startsWith('MOH'), code);
-  assert.ok(isValidReferralCodeFormat(code), code);
-  assert.ok(!/[01OIL]/.test(code.slice(4)), 'random tail avoids look-alike characters');
-});
-
-test('referral code works for names with no usable letters', () => {
-  const code = generateReferralCode('😀 123');
-  assert.equal(code.length, REFERRAL_CODE_LENGTH);
-  assert.ok(isValidReferralCodeFormat(code));
-});
-
-test('typed codes are normalised before lookup', () => {
-  assert.equal(normalizeReferralCode(' mhtk-7k3p '), 'MHTK7K3P');
-  assert.equal(isValidReferralCodeFormat(normalizeReferralCode('mhtk 7k3p')), true);
-  assert.equal(isValidReferralCodeFormat('SHORT'), false);
-});
-
-test('only new accounts can redeem, and only once', () => {
-  const now = Date.UTC(2026, 11, 12);
-  const day = 86_400_000;
-  assert.equal(canRedeemReferral({ accountCreatedAtMs: now - 2 * day, nowMs: now, alreadyRedeemed: false }), true);
-  assert.equal(canRedeemReferral({ accountCreatedAtMs: now - 30 * day, nowMs: now, alreadyRedeemed: false }), false);
-  assert.equal(canRedeemReferral({ accountCreatedAtMs: now, nowMs: now, alreadyRedeemed: true }), false);
-  assert.equal(canRedeemReferral({ accountCreatedAtMs: null, nowMs: now, alreadyRedeemed: false }), true);
-});
-
-test('share message carries the code and download link', () => {
-  const msg = buildShareMessage({ name: 'Mohit D', code: 'MOHI7K3P', url: 'https://x.test/app' });
-  assert.match(msg, /Mohit invited you/);
-  assert.match(msg, /MOHI7K3P/);
-  assert.match(msg, /https:\/\/x\.test\/app/);
 });
 
 // ---------- feedback prompt ----------

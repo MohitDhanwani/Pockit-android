@@ -1,5 +1,5 @@
 /**
- * Pure rules for the app-wide pause switch, referral codes and the feedback prompt.
+ * Pure rules for the app-wide pause switch and the feedback prompt.
  * Kept free of Firebase / React Native so they can be unit tested.
  */
 
@@ -28,69 +28,6 @@ export function resolveAppAccess(input: AppAccessInput): AppAccess {
   if (input.isAdmin) return 'admin_override';
   if (!input.adminChecked) return 'open';
   return 'paused';
-}
-
-/* ───────────────────────── Referral codes ───────────────────────── */
-
-/** No 0/O/1/I/L so codes survive being read aloud or typed from a screenshot. */
-const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-export const REFERRAL_CODE_LENGTH = 8;
-
-/**
- * Friendly code: up to 4 letters of the user's name + random tail, e.g. "MOHI7K3P".
- * `random` is injectable for tests.
- */
-export function generateReferralCode(name: string, random: () => number = Math.random): string {
-  const letters = name
-    .normalize('NFKD')
-    .toUpperCase()
-    .replace(/[^A-Z]/g, '')
-    .split('')
-    .filter((c) => CODE_ALPHABET.includes(c))
-    .join('')
-    .slice(0, 4);
-  let code = letters;
-  while (code.length < REFERRAL_CODE_LENGTH) {
-    code += CODE_ALPHABET[Math.floor(random() * CODE_ALPHABET.length) % CODE_ALPHABET.length];
-  }
-  return code;
-}
-
-/** Uppercases and strips spaces, dashes and other punctuation pasted with the code. */
-export function normalizeReferralCode(input: string): string {
-  return input.toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
-
-export function isValidReferralCodeFormat(code: string): boolean {
-  return (
-    code.length === REFERRAL_CODE_LENGTH && [...code].every((c) => CODE_ALPHABET.includes(c))
-  );
-}
-
-/** Codes can only be redeemed by accounts younger than this. */
-export const REFERRAL_REDEEM_WINDOW_DAYS = 7;
-
-export function canRedeemReferral(params: {
-  accountCreatedAtMs: number | null;
-  nowMs: number;
-  alreadyRedeemed: boolean;
-}): boolean {
-  if (params.alreadyRedeemed) return false;
-  // createdAt not synced yet (serverTimestamp pending) means a brand-new account.
-  if (params.accountCreatedAtMs == null) return true;
-  return params.nowMs - params.accountCreatedAtMs <= REFERRAL_REDEEM_WINDOW_DAYS * 86_400_000;
-}
-
-export const DEFAULT_SHARE_URL = 'https://play.google.com/store/apps/details?id=com.pockit.app';
-
-export function buildShareMessage(params: { name: string; code: string; url: string }): string {
-  const first = params.name.trim().split(/\s+/)[0] || 'Your friend';
-  return [
-    `${first} invited you to Pockit 💸 the simplest way to track spending, split bills with friends and never miss a subscription renewal.`,
-    '',
-    `Download: ${params.url}`,
-    `Enter my code ${params.code} after signing up and we BOTH get a surprise treat 🍕🍔☕`,
-  ].join('\n');
 }
 
 /* ───────────────────────── Feedback prompt ───────────────────────── */

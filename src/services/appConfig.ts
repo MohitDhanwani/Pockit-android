@@ -51,7 +51,6 @@ export interface AdminStats {
   users: number | null;
   feedback: number | null;
   avgRating: number | null;
-  referrals: number | null;
 }
 
 /** Each figure is fetched independently so one failing query doesn't hide the rest. */
@@ -64,13 +63,12 @@ export async function getAdminStats(): Promise<AdminStats> {
       return null;
     }
   };
-  const [users, feedback, referrals, avgRating] = await Promise.all([
+  const [users, feedback, avgRating] = await Promise.all([
     count('users'),
     count('feedback'),
-    count('referrals'),
     getAggregateFromServer(collection(db, 'feedback'), { avg: average('rating') })
       .then((s) => s.data().avg ?? null)
       .catch(() => null),
   ]);
-  return { users, feedback, avgRating, referrals };
+  return { users, feedback, avgRating };
 }

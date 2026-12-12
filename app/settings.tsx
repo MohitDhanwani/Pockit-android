@@ -1,12 +1,10 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
 import {
   Bell,
   Check,
   CircleCheck,
   CircleAlert,
   Clock,
-  Gift,
   Globe,
   LogOut,
   PartyPopper,
@@ -323,19 +321,6 @@ export default function SettingsScreen() {
             onPress={handleSave}
             loading={saving}
           />
-
-          <ListGroup>
-            <ListRow
-              title="Invite friends, get a treat"
-              subtitle={profile?.referralCode ? `Your code: ${profile.referralCode}` : 'Pizza, burgers, Starbucks & more'}
-              onPress={() => router.push('/invite')}
-              left={
-                <IconTile color="#F472B6" size={34}>
-                  <Gift size={16} color="#F472B6" />
-                </IconTile>
-              }
-            />
-          </ListGroup>
 
           <AdminPanel />
 

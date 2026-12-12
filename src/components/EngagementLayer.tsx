@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { resolveAppAccess, shouldPromptFeedback } from '../lib/engagement';
@@ -14,10 +14,8 @@ const TAB_ROOTS = new Set(['/', '/expenses', '/splits', '/subscriptions', '/insi
 const activeKey = (uid: string) => `pockit.activeMs.${uid}`;
 
 /**
- * Mounted once in the tabs layout:
- * 1. Right after onboarding, opens the invite screen once (share-and-earn).
- * 2. After ~90s of active use, shows the feedback sheet, only on a main tab so it
- *    never interrupts adding an expense or scanning a bill.
+ * Mounted once in the tabs layout: after ~90s of active use, shows the feedback
+ * sheet, only on a main tab so it never interrupts adding an expense or scanning.
  */
 export function EngagementLayer() {
   const pathname = usePathname();
@@ -32,18 +30,7 @@ export function EngagementLayer() {
     resolveAppAccess({ signedIn: !!user, paused, isAdmin, adminChecked }) === 'paused';
   const onTabRoot = TAB_ROOTS.has(pathname);
 
-  /* 1 ── invite intro, once ── */
-  const introOpened = useRef(false);
-  useEffect(() => {
-    if (!uid || !profile?.onboardingCompleted || profile.referralIntroSeen) return;
-    if (introOpened.current || blocked || !onTabRoot) return;
-    introOpened.current = true;
-    // Let the tabs finish their own entrance before sliding the invite up.
-    const t = setTimeout(() => router.push('/invite'), 700);
-    return () => clearTimeout(t);
-  }, [uid, profile?.onboardingCompleted, profile?.referralIntroSeen, blocked, onTabRoot]);
-
-  /* 2 ── feedback sheet after enough active use ── */
+  /* Feedback sheet after enough active use ── */
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const shownThisSession = useRef(false);
 
@@ -65,7 +52,7 @@ export function EngagementLayer() {
       void AsyncStorage.setItem(activeKey(uid), String(activeMs)).catch(() => {});
       const { profile: p, blocked: isBlocked, onTabRoot: onRoot } = latest.current;
       if (shownThisSession.current || isBlocked || !onRoot) return;
-      if (!p?.onboardingCompleted || !p.referralIntroSeen) return;
+      if (!p?.onboardingCompleted) return;
       if (shouldPromptFeedback({ activeMs, nowMs: Date.now(), state: p.feedbackPrompt })) {
         shownThisSession.current = true;
         setFeedbackOpen(true);
@@ -106,10 +93,6 @@ export function EngagementLayer() {
         void dismissFeedback(uid, profile.feedbackPrompt?.dismissCount ?? 0).catch(() => {});
       }}
       onDone={() => setFeedbackOpen(false)}
-      onInvite={() => {
-        setFeedbackOpen(false);
-        router.push('/invite');
-      }}
     />
   );
 }

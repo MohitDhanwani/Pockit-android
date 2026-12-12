@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import {
   ChevronRight,
-  Gift,
   MessageSquareText,
   PauseCircle,
   PlayCircle,
@@ -160,11 +159,9 @@ export function AdminPanel() {
             label="Avg rating"
             value={stats?.avgRating != null ? stats.avgRating.toFixed(1) : '—'}
           />
-          <Stat icon={<Gift size={15} color="#F472B6" />} label="Referrals" value={fmt(stats?.referrals)} />
         </View>
         <Text style={styles.hint}>
-          Read feedback and referrals (with treat choices and emails) in Firebase console → Firestore
-          → feedback / referrals.
+          Read individual feedback (with emails) in Firebase console → Firestore → feedback.
         </Text>
       </View>
     </View>

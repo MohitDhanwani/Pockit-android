@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
-import { Gift, Heart, Star, X } from 'lucide-react-native';
+import { Heart, Star, X } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -36,10 +36,9 @@ interface Props {
   onDismiss: () => void;
   /** Closed after submitting. */
   onDone: () => void;
-  onInvite: () => void;
 }
 
-export function FeedbackModal({ visible, uid, email, displayName, onDismiss, onDone, onInvite }: Props) {
+export function FeedbackModal({ visible, uid, email, displayName, onDismiss, onDone }: Props) {
   const insets = useSafeAreaInsets();
   const [rating, setRating] = useState(0);
   const [liked, setLiked] = useState('');
@@ -107,20 +106,7 @@ export function FeedbackModal({ visible, uid, email, displayName, onDismiss, onD
               <Text style={styles.sub}>
                 Your feedback goes straight to the team building Pockit.
               </Text>
-              <View style={styles.treatCard}>
-                <Text style={styles.treatEmoji}>🍕 🍔 ☕</Text>
-                <Text style={styles.treatTitle}>Know someone who’d love Pockit?</Text>
-                <Text style={styles.treatSub}>
-                  Share your code. When they join, you both get a surprise treat.
-                </Text>
-              </View>
-              <PremiumButton
-                title="Invite friends & get a treat"
-                variant="emerald"
-                icon={<Gift size={17} color="#09090B" />}
-                onPress={onInvite}
-              />
-              <PremiumButton title="Done" variant="ghost" onPress={onDone} />
+              <PremiumButton title="Done" onPress={onDone} />
             </View>
           ) : (
             <ScrollView
@@ -276,17 +262,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: SPACE.xs,
   },
-  treatCard: {
-    marginTop: SPACE.sm,
-    padding: SPACE.lg,
-    gap: 6,
-    borderRadius: RADIUS.lg,
-    backgroundColor: APP_COLORS.primaryContainer,
-    borderWidth: 1,
-    borderColor: APP_COLORS.borderGlow,
-    alignItems: 'center',
-  },
-  treatEmoji: { fontSize: 26, letterSpacing: 3 },
-  treatTitle: { fontSize: 15, fontWeight: '700', color: APP_COLORS.text, textAlign: 'center' },
-  treatSub: { fontSize: 13, lineHeight: 18, color: APP_COLORS.textSecondary, textAlign: 'center' },
 });

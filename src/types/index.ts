@@ -30,14 +30,6 @@ export interface UserDoc {
   profile: UserProfileData;
   settings: UserSettingsData;
   createdAt?: unknown;
-  /** This user's invite code (also stored at referralCodes/{code}). */
-  referralCode?: string;
-  /** Code this user redeemed when they joined. */
-  referredBy?: string;
-  /** The post-onboarding invite screen has been shown once. */
-  referralIntroSeen?: boolean;
-  /** Treat this user would like if a referral pays out. */
-  treatPreference?: string;
   feedbackPrompt?: {
     status?: 'submitted' | 'dismissed';
     dismissCount?: number;
