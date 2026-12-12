@@ -63,7 +63,7 @@ export default function LoginScreen() {
         <View style={styles.hero}>
           <View style={styles.badge}>
             <View style={styles.badgeDot} />
-            <Text style={styles.badgeText}>PERSONAL FINANCE · BUILT FOR CLARITY</Text>
+            <Text style={styles.badgeText}>POCKIT · PERSONAL FINANCE</Text>
           </View>
 
           <Text style={styles.title}>

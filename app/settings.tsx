@@ -335,7 +335,7 @@ export default function SettingsScreen() {
             />
           </ListGroup>
 
-          <Text style={styles.version}>money · v{appVersion}</Text>
+          <Text style={styles.version}>Pockit · v{appVersion}</Text>
         </ScrollView>
       </KeyboardAvoidingView>
 

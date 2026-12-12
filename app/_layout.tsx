@@ -37,7 +37,7 @@ function BrandSplash({ children }: { children?: React.ReactNode }) {
           </View>
         </LinearGradient>
         <Text style={styles.wordmark}>
-          money<Text style={{ color: APP_COLORS.primary }}>.</Text>
+          pockit<Text style={{ color: APP_COLORS.primary }}>.</Text>
         </Text>
       </View>
       {children ?? (

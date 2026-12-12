@@ -163,7 +163,7 @@ export default function OnboardingScreen() {
                 Welcome, {user?.displayName?.split(' ')[0] || 'there'}.
               </Text>
               <Text style={styles.body}>
-                Let&apos;s tailor your money workspace in under a minute — personal spending,
+                Let&apos;s set up Pockit in under a minute — personal spending,
                 shared bills, subscriptions, and guilt-free fun money.
               </Text>
             </View>

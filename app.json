@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "money",
-    "slug": "money",
-    "scheme": "money",
+    "name": "Pockit",
+    "slug": "pockit",
+    "scheme": "pockit",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,7 +11,7 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.money.expensemanager",
+      "package": "com.pockit.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -30,8 +30,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow Expense Manager to use the camera to scan bills and receipts.",
-          "photosPermission": "Allow Expense Manager to access your photos to scan bills and receipts."
+          "cameraPermission": "Allow Pockit to use the camera to scan bills and receipts.",
+          "photosPermission": "Allow Pockit to access your photos to scan bills and receipts."
         }
       ],
       "expo-notifications"

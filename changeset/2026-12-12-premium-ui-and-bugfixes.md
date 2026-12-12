@@ -59,7 +59,7 @@ Existing components that were updated:
 ### A3. Screens
 
 - **Root shell (`app/_layout.tsx`, `app/index.tsx`):**
-  - Branded splash: "money." wordmark, gradient-bordered Wallet mark, emerald/indigo glow. It is an overlay, so the Stack never unmounts.
+  - Branded splash: "pockit." wordmark, gradient-bordered Wallet mark, emerald/indigo glow. It is an overlay, so the Stack never unmounts.
   - The "Firebase config missing" card uses the same look.
   - Stack transitions are `slide_from_right`, with `fade` for the auth, onboarding and tabs swaps.
 - **Tab bar (`app/(tabs)/_layout.tsx`):** new icons (House, ReceiptText, Split, CalendarSync, ChartSpline), a pill behind the active icon, thicker stroke when focused, safe-area-aware height, a hairline top border and haptics on tab press.
@@ -231,3 +231,20 @@ The format is **Symptom → Root cause → Fix**. Tests are in `src/lib/__tests_
 - **Scan currency precision:** scan amounts are read with the **user's** currency precision (by design: a bill in another currency gets a warning but no conversion). There is no FX conversion anywhere.
 - **Subscription currency:** subscriptions have no currency field of their own, so changing the display currency re-labels the existing amounts.
 - **Category filter total:** when Expenses is filtered to one category, a mixed scanned bill adds its whole amount to the filtered total.
+
+---
+
+## Part F: Rebrand to Pockit (follow-up)
+- **`app.json`**:
+  - `name`: "Pockit"
+  - `slug` and `scheme`: `pockit` (deep links are now `pockit://`)
+  - Android package: `com.pockit.app` (was `com.money.expensemanager`)
+  - Camera and photo permission prompts now say "Pockit"
+- **`package.json` / `package-lock.json`**: name changed to `pockit`.
+- **In-app branding**:
+  - splash wordmark is now "pockit."
+  - login badge reads "POCKIT · PERSONAL FINANCE"
+  - onboarding welcome copy says "Pockit"
+  - Settings footer reads "Pockit · vX"
+- **`eas.json`**: each build profile (`development`, `preview`, `production`) now sets `environment`, so EAS builds load env variables from the EAS environment with the same name.
+- **Firebase impact**: register the Android app in Firebase with package `com.pockit.app` and its SHA-1. An Android app registered under the old package name will not work for Google Sign-In.
