@@ -3,8 +3,11 @@ import { router } from 'expo-router';
 import { PenLine, Plus, ScanLine, X } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutDown } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, FadeOut, FadeOutDown } from 'react-native-reanimated';
 import { APP_COLORS } from '../constants/theme';
+
+// Timing (not spring) so the menu settles without bouncing.
+const EASE_OUT = Easing.out(Easing.cubic);
 
 export function AddScanFab() {
   const [open, setOpen] = useState(false);
@@ -24,8 +27,8 @@ export function AddScanFab() {
     <>
       {open && (
         <Animated.View
-          entering={FadeIn.duration(160)}
-          exiting={FadeOut.duration(140)}
+          entering={FadeIn.duration(180).easing(EASE_OUT)}
+          exiting={FadeOut.duration(140).easing(EASE_OUT)}
           style={styles.backdrop}
         >
           <Pressable
@@ -38,8 +41,8 @@ export function AddScanFab() {
       <View style={styles.wrap} pointerEvents="box-none">
         {open && (
           <Animated.View
-            entering={FadeInDown.duration(200).springify().damping(18)}
-            exiting={FadeOutDown.duration(120)}
+            entering={FadeInDown.duration(200).easing(EASE_OUT)}
+            exiting={FadeOutDown.duration(140).easing(EASE_OUT)}
             style={styles.menu}
           >
             <Pressable style={styles.actionPill} onPress={() => go('/scan')}>

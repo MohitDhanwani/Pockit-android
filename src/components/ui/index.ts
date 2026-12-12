@@ -1,4 +1,4 @@
-export { FadeIn } from './FadeIn';
+export { EntranceAnimationProvider, FadeIn } from './FadeIn';
 export { IconButton } from './IconButton';
 export { IconTile } from './IconTile';
 export { ListGroup, ListRow } from './ListGroup';

@@ -11,15 +11,74 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
     function myEmail() { return request.auth.token.email.lower(); }
+    // ADMIN_EMAILS:BEGIN (generated from EXPO_PUBLIC_ADMIN_EMAILS in .env by `npm run rules:sync`; don't edit by hand)
+    function adminEmails() { return []; }
+    // ADMIN_EMAILS:END
+    function isAdmin() { return verifiedEmail() && myEmail() in adminEmails(); }
     function isMember(gid) {
       return signedIn() && request.auth.uid in
         get(/databases/$(database)/documents/groups/$(gid)).data.memberUids;
     }
 
     match /users/{uid} {
-      allow read, write: if isOwner(uid);
+      allow read, create, delete: if isOwner(uid);
+      // createdAt is fixed once set: the referral redeem window is based on it.
+      allow update: if isOwner(uid)
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null);
+      // Admin dashboard: user count (aggregation needs list permission).
+      allow list: if isAdmin();
       match /expenses/{id} { allow read, write: if isOwner(uid); }
       match /subscriptions/{id} { allow read, write: if isOwner(uid); }
+    }
+
+    // ── App-wide switches (pause the app for everyone but admins) ──
+    match /config/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin()
+        && docId == 'app'
+        && request.resource.data.keys().hasOnly(['paused', 'message', 'updatedAt', 'updatedBy'])
+        && request.resource.data.paused is bool
+        && (!('message' in request.resource.data)
+            || (request.resource.data.message is string
+                && request.resource.data.message.size() <= 280));
+    }
+
+    // ── Referrals ──
+    // referralCodes/{code} → { uid }: reserved once, never reassigned.
+    match /referralCodes/{code} {
+      allow get: if signedIn();
+      allow list, update, delete: if false;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && code.matches('^[A-Z2-9]{8}$');
+    }
+    // referrals/{refereeUid}: one redemption per account, not your own code,
+    // and only within 7 days of creating the account.
+    match /referrals/{refereeUid} {
+      allow create: if isOwner(refereeUid)
+        && request.resource.data.refereeUid == refereeUid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.referrerUid != refereeUid
+        && get(/databases/$(database)/documents/referralCodes/$(request.resource.data.code)).data.uid
+             == request.resource.data.referrerUid
+        && get(/databases/$(database)/documents/users/$(refereeUid)).data.createdAt
+             > request.time - duration.value(7, 'd');
+      allow read: if isAdmin() || (signedIn() && (
+        resource.data.refereeUid == request.auth.uid
+        || resource.data.referrerUid == request.auth.uid));
+      allow update, delete: if isAdmin();
+    }
+
+    // ── In-app feedback (one doc per user, can be revised) ──
+    match /feedback/{uid} {
+      allow create, update: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      allow read: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
     }
 
     // exact-email lookup only, no listing

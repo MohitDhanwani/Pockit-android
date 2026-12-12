@@ -1,4 +1,5 @@
 import { Unsubscribe, doc, onSnapshot } from 'firebase/firestore';
+import { useAppConfigStore } from '../stores/appConfigStore';
 import { useExpenseStore } from '../stores/expenseStore';
 import { useGroupStore } from '../stores/groupStore';
 import { useProfileStore } from '../stores/profileStore';
@@ -6,7 +7,9 @@ import { useSubscriptionStore } from '../stores/subscriptionStore';
 import { todayISO } from '../lib/dates';
 import { UserDoc } from '../types';
 import { subscribePersonalExpenses } from './expenses';
-import { db } from './firebase';
+import { ADMIN_EMAILS, isAdminEmail } from '../lib/admin';
+import { subscribeAppConfig } from './appConfig';
+import { auth, db } from './firebase';
 import { subscribeGroupDetails, subscribeGroups } from './groups';
 import { rescheduleSubscriptionReminders } from './notifications';
 import { rollForwardPastDueSubscriptions, subscribeSubscriptions } from './subscriptions';
@@ -16,6 +19,7 @@ let unsubProfile: Unsubscribe | null = null;
 let unsubExpenses: Unsubscribe | null = null;
 let unsubSubscriptions: Unsubscribe | null = null;
 let unsubGroups: Unsubscribe | null = null;
+let unsubAppConfig: Unsubscribe | null = null;
 const groupDetailUnsubs = new Map<string, Unsubscribe>();
 const rollForwardInFlight = new Set<string>();
 let subscriptionsLoaded = false;
@@ -57,6 +61,8 @@ export function stopAllListeners(): void {
   unsubSubscriptions = null;
   unsubGroups?.();
   unsubGroups = null;
+  unsubAppConfig?.();
+  unsubAppConfig = null;
   for (const unsub of groupDetailUnsubs.values()) {
     unsub();
   }
@@ -77,6 +83,17 @@ export function startUserListeners(uid: string): void {
   expenseStore.setLoading(true);
   subStore.setLoading(true);
   groupStore.setLoading(true);
+
+  // App-wide pause switch. On error the app stays usable ("not paused").
+  unsubAppConfig = subscribeAppConfig(
+    (config) => useAppConfigStore.getState().setConfig(config),
+    (err) => {
+      logListenerError('app config')(err);
+      useAppConfigStore.getState().setConfig({ paused: false, message: '' });
+    }
+  );
+  // Admins are configured in .env (EXPO_PUBLIC_ADMIN_EMAILS); known instantly.
+  useAppConfigStore.getState().setAdmin(isAdminEmail(auth.currentUser?.email, ADMIN_EMAILS));
 
   // Every listener gets an error handler: without one a permission/network error
   // left the store in `loading: true` forever (endless spinner).

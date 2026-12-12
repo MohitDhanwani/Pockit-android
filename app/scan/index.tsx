@@ -519,13 +519,8 @@ function Corner({ pos, breath }: { pos: CornerPos; breath: SharedValue<number> }
   const top = pos === 'tl' || pos === 'tr';
   const left = pos === 'tl' || pos === 'bl';
 
-  const anim = useAnimatedStyle(() => {
-    const d = breath.value * 5;
-    return {
-      opacity: 0.55 + breath.value * 0.45,
-      transform: [{ translateX: left ? d : -d }, { translateY: top ? d : -d }],
-    };
-  });
+  // Opacity-only "breathing": moving the corners read as jitter on screen open.
+  const anim = useAnimatedStyle(() => ({ opacity: 0.55 + breath.value * 0.45 }));
 
   return (
     <Animated.View

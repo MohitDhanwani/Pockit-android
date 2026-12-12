@@ -47,7 +47,11 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "node --import ./src/lib/__tests__/setup.mjs --test 'src/lib/__tests__/*.test.ts'",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:gemini-live": "GEMINI_LIVE=1 node --env-file=.env --import ./src/lib/__tests__/setup.mjs --test src/lib/__tests__/gemini.live.test.ts",
+    "icons": "node scripts/generate-icons.mjs",
+    "rules:sync": "node --env-file=.env scripts/sync-admin-rules.mjs",
+    "rules:deploy": "npm run rules:sync && firebase deploy --only firestore:rules"
   },
   "private": true
 }

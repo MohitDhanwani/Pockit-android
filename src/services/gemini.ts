@@ -55,6 +55,36 @@ export class GeminiScanError extends Error {
 const REQUEST_TIMEOUT_MS = 45_000;
 const MAX_ATTEMPTS = 2;
 
+/**
+ * Models tried in order after the configured one. Google retires model ids for new
+ * API keys without notice (gemini-2.5-flash started returning 404 "no longer
+ * available to new users"), so a 404 moves on to the next model instead of failing
+ * the scan, and the app keeps working without a redeploy.
+ */
+// flash-lite is Google's recommended replacement and answers in ~0.5s; the full
+// flash model was measured at 2–34s per call, too close to the scan timeout.
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const GEMINI_FALLBACK_MODELS = [
+  DEFAULT_GEMINI_MODEL,
+  'gemini-3.5-flash',
+  'gemini-flash-lite-latest',
+  'gemini-flash-latest',
+] as const;
+
+/** Last model that answered successfully; tried first on the next scan. */
+let workingModel: string | null = null;
+
+/** Exposed for tests. */
+export function resetGeminiModelCache() {
+  workingModel = null;
+}
+
+/** Ordered, de-duplicated list of models to try for this scan. */
+export function buildModelChain(configured: string | null | undefined): string[] {
+  const chain = [workingModel, configured?.trim() || null, ...GEMINI_FALLBACK_MODELS];
+  return chain.filter((m, i): m is string => !!m && chain.indexOf(m) === i);
+}
+
 export interface ScanReceiptOptions {
   /** Cancels the in-flight request (e.g. user leaves the scan screen). */
   signal?: AbortSignal;
@@ -207,10 +237,20 @@ async function callGeminiOnce(
     );
   }
 
-  if (response.status === 401 || response.status === 403 || response.status === 404) {
+  if (response.status === 404) {
+    // Model id unknown or retired for this key; scanReceipt() tries the next model.
     throw new GeminiScanError(
       'config_error',
-      `Gemini rejected the request (${response.status}). Check the API key and model name.`
+      `Gemini model "${model}" is not available (404).`,
+      { status: 404 }
+    );
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new GeminiScanError(
+      'config_error',
+      `Gemini rejected the request (${response.status}). Check the API key.`,
+      { status: response.status }
     );
   }
 
@@ -253,6 +293,10 @@ async function callGeminiOnce(
   return validated.data;
 }
 
+function isModelUnavailable(err: unknown): boolean {
+  return err instanceof GeminiScanError && err.code === 'config_error' && err.status === 404;
+}
+
 function isRetryable(err: unknown): boolean {
   // Bad JSON / schema mismatch, transient network errors and 5xx (e.g. 503
   // "model overloaded") are worth one more try; quota, config, other 4xx,
@@ -270,7 +314,7 @@ export async function scanReceipt(
   options: ScanReceiptOptions = {}
 ): Promise<ScannedBillDraft> {
   const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-  const model = process.env.EXPO_PUBLIC_GEMINI_MODEL || 'gemini-2.5-flash';
+  const models = buildModelChain(process.env.EXPO_PUBLIC_GEMINI_MODEL);
 
   if (!apiKey) {
     throw new GeminiScanError(
@@ -280,15 +324,30 @@ export async function scanReceipt(
   }
 
   let result: z.infer<typeof GeminiReceiptSchema> | undefined;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      result = await callGeminiOnce(apiKey, model, base64, mimeType, categories, options);
-      break;
-    } catch (err) {
-      if (attempt >= MAX_ATTEMPTS || !isRetryable(err) || options.signal?.aborted) throw err;
-      await new Promise((r) => setTimeout(r, 800 * attempt));
-      if (options.signal?.aborted) throw new GeminiScanError('aborted', 'Scan cancelled.');
+  modelLoop: for (const model of models) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        result = await callGeminiOnce(apiKey, model, base64, mimeType, categories, options);
+        workingModel = model;
+        break modelLoop;
+      } catch (err) {
+        if (isModelUnavailable(err) && !options.signal?.aborted) {
+          if (workingModel === model) workingModel = null;
+          continue modelLoop;
+        }
+        if (attempt >= MAX_ATTEMPTS || !isRetryable(err) || options.signal?.aborted) throw err;
+        await new Promise((r) => setTimeout(r, 800 * attempt));
+        if (options.signal?.aborted) throw new GeminiScanError('aborted', 'Scan cancelled.');
+      }
     }
+  }
+  if (!result) {
+    throw new GeminiScanError(
+      'config_error',
+      `None of the Gemini models are available for this API key (tried ${models.join(', ')}). ` +
+        'Set EXPO_PUBLIC_GEMINI_MODEL to a current model.',
+      { status: 404 }
+    );
   }
 
   if (!result.isReceipt) {

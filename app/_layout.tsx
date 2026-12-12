@@ -6,11 +6,14 @@ import { KeyRound, Wallet } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { MaintenanceScreen } from '../src/components/MaintenanceScreen';
 import { APP_COLORS, RADIUS, SPACE } from '../src/constants/theme';
+import { resolveAppAccess } from '../src/lib/engagement';
 import { configureGoogleSignIn, ensureUserSetupAndClaimInvites } from '../src/services/auth';
 import { auth, isFirebaseConfigured } from '../src/services/firebase';
 import { startUserListeners, stopAllListeners } from '../src/services/listeners';
 import { resetAllStores } from '../src/stores';
+import { useAppConfigStore } from '../src/stores/appConfigStore';
 import { useAuthStore } from '../src/stores/authStore';
 import { useProfileStore } from '../src/stores/profileStore';
 
@@ -57,6 +60,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const profile = useProfileStore((s) => s.profile);
   const profileLoading = useProfileStore((s) => s.loading);
   const currentUidRef = useRef<string | null>(null);
+  const paused = useAppConfigStore((s) => s.paused);
+  const pauseMessage = useAppConfigStore((s) => s.message);
+  const isAdmin = useAppConfigStore((s) => s.isAdmin);
+  const adminChecked = useAppConfigStore((s) => s.adminChecked);
 
   useEffect(() => {
     // Without config Firebase can't authenticate; the warning screen below is shown instead.
@@ -150,11 +157,22 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // App paused from the admin account: non-admins get the maintenance screen but stay
+  // signed in; admins keep the full app. Signed-out users still reach login.
+  const access = resolveAppAccess({ signedIn: !!user, paused, adminChecked, isAdmin });
+
   // Keep the navigator mounted (expo-router requires the root layout to render a navigator
   // before any navigation) and cover it with the splash until auth + profile are resolved.
+  // The navigator also stays mounted under the maintenance screen, so resuming drops the
+  // user back exactly where they were.
   return (
     <View style={styles.fill}>
       {children}
+      {ready && access === 'paused' ? (
+        <View style={StyleSheet.absoluteFill}>
+          <MaintenanceScreen message={pauseMessage} />
+        </View>
+      ) : null}
       {!ready ? (
         <View style={StyleSheet.absoluteFill}>
           <BrandSplash />
@@ -180,6 +198,10 @@ export default function RootLayout() {
             <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
             <Stack.Screen name="(onboarding)" options={{ animation: 'fade' }} />
             <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+            <Stack.Screen
+              name="invite"
+              options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+            />
           </Stack>
         </AuthGate>
     </SafeAreaProvider>

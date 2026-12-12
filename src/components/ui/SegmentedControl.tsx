@@ -1,7 +1,12 @@
 import * as Haptics from 'expo-haptics';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { APP_COLORS } from '../../constants/theme';
 
 interface Segment<T extends string> {
@@ -15,7 +20,7 @@ interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
 }
 
-/** iOS-style segmented control with a spring-animated thumb. */
+/** iOS-style segmented control with a smoothly sliding thumb. */
 export function SegmentedControl<T extends string>({
   segments,
   value,
@@ -28,9 +33,24 @@ export function SegmentedControl<T extends string>({
   );
   const segWidth = segments.length > 0 ? width / segments.length : 0;
 
+  // The thumb jumps straight to its slot on first layout (no slide-in from the
+  // left edge when a screen opens) and only animates on later user changes.
+  const x = useSharedValue(0);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (segWidth <= 0) return;
+    const target = index * segWidth;
+    if (!placed.current) {
+      placed.current = true;
+      x.value = target;
+    } else {
+      x.value = withTiming(target, { duration: 220, easing: Easing.out(Easing.cubic) });
+    }
+  }, [index, segWidth, x]);
+
   const thumbStyle = useAnimatedStyle(() => ({
     width: segWidth,
-    transform: [{ translateX: withSpring(index * segWidth, { damping: 20, stiffness: 220 }) }],
+    transform: [{ translateX: x.value }],
   }));
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width - 6);

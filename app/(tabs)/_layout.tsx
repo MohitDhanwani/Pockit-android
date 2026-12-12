@@ -11,6 +11,8 @@ import {
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EngagementLayer } from '../../src/components/EngagementLayer';
+import { EntranceAnimationProvider } from '../../src/components/ui';
 import { APP_COLORS } from '../../src/constants/theme';
 
 function TabIcon({ Icon, color, focused }: { Icon: LucideIcon; color: string; focused: boolean }) {
@@ -34,6 +36,8 @@ export default function TabsLayout() {
   const bottomPad = Math.max(insets.bottom, 10);
 
   return (
+    // Tab roots appear without a native slide, so a soft fade-in is safe here.
+    <EntranceAnimationProvider>
     <Tabs
       screenListeners={{
         tabPress: () => {
@@ -75,6 +79,8 @@ export default function TabsLayout() {
         />
       ))}
     </Tabs>
+    <EngagementLayer />
+    </EntranceAnimationProvider>
   );
 }
 

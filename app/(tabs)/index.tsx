@@ -5,6 +5,7 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
+  Gift,
   Minus,
   PenLine,
   ReceiptText,
@@ -15,6 +16,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AddScanFab } from '../../src/components/AddScanFab';
+import { AdminPausedBanner } from '../../src/components/AdminPanel';
 import { EmptyState } from '../../src/components/EmptyState';
 import {
   FadeIn,
@@ -165,6 +167,8 @@ export default function HomeDashboardScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
+          <AdminPausedBanner />
+
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -421,6 +425,15 @@ export default function HomeDashboardScreen() {
               </FadeIn>
             </>
           )}
+
+          <Pressable style={styles.inviteCard} onPress={() => router.push('/invite')}>
+            <Text style={styles.inviteEmoji}>🍕</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.inviteTitle}>Invite friends, you both get a treat</Text>
+              <Text style={styles.inviteSub}>Pizza, burgers, Starbucks & more</Text>
+            </View>
+            <Gift size={18} color={APP_COLORS.primaryLight} />
+          </Pressable>
         </ScrollView>
 
         <AddScanFab />
@@ -458,6 +471,19 @@ const styles = StyleSheet.create({
   },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 110, gap: 12 },
   chipsRow: { gap: 8, paddingVertical: 4 },
+  inviteCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: APP_COLORS.primaryContainer,
+    borderWidth: 1,
+    borderColor: APP_COLORS.borderGlow,
+  },
+  inviteEmoji: { fontSize: 26 },
+  inviteTitle: { fontSize: 14, fontWeight: '700', color: APP_COLORS.text },
+  inviteSub: { fontSize: 12, color: APP_COLORS.textSecondary, marginTop: 2 },
 
   heroInner: { gap: 6, paddingVertical: 20 },
   heroLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1, color: APP_COLORS.textMuted },

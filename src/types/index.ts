@@ -30,6 +30,42 @@ export interface UserDoc {
   profile: UserProfileData;
   settings: UserSettingsData;
   createdAt?: unknown;
+  /** This user's invite code (also stored at referralCodes/{code}). */
+  referralCode?: string;
+  /** Code this user redeemed when they joined. */
+  referredBy?: string;
+  /** The post-onboarding invite screen has been shown once. */
+  referralIntroSeen?: boolean;
+  /** Treat this user would like if a referral pays out. */
+  treatPreference?: string;
+  feedbackPrompt?: {
+    status?: 'submitted' | 'dismissed';
+    dismissCount?: number;
+    lastDismissedAt?: number;
+  };
+}
+
+/** config/app: global switches controlled from the admin account. */
+export interface AppConfigDoc {
+  paused: boolean;
+  message?: string;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export type RecommendAnswer = 'yes' | 'maybe' | 'no';
+
+export interface FeedbackDoc {
+  uid: string;
+  email: string;
+  displayName: string;
+  rating: number; // 1..5
+  liked: string;
+  improve: string;
+  recommend: RecommendAnswer;
+  appVersion: string;
+  platform: string;
+  createdAt?: unknown;
 }
 
 export interface UserLookupDoc {

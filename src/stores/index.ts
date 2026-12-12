@@ -1,3 +1,4 @@
+import { useAppConfigStore } from './appConfigStore';
 import { useAuthStore } from './authStore';
 import { useExpenseStore } from './expenseStore';
 import { useGroupStore } from './groupStore';
@@ -12,4 +13,5 @@ export function resetAllStores(): void {
   useGroupStore.getState().reset();
   useSubscriptionStore.getState().reset();
   useScanStore.getState().reset();
+  useAppConfigStore.getState().reset();
 }

@@ -1,10 +1,12 @@
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import {
   Bell,
   Check,
   CircleCheck,
   CircleAlert,
   Clock,
+  Gift,
   Globe,
   LogOut,
   PartyPopper,
@@ -26,6 +28,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AdminPanel } from '../src/components/AdminPanel';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import {
   FadeIn,
@@ -320,6 +323,21 @@ export default function SettingsScreen() {
             onPress={handleSave}
             loading={saving}
           />
+
+          <ListGroup>
+            <ListRow
+              title="Invite friends, get a treat"
+              subtitle={profile?.referralCode ? `Your code: ${profile.referralCode}` : 'Pizza, burgers, Starbucks & more'}
+              onPress={() => router.push('/invite')}
+              left={
+                <IconTile color="#F472B6" size={34}>
+                  <Gift size={16} color="#F472B6" />
+                </IconTile>
+              }
+            />
+          </ListGroup>
+
+          <AdminPanel />
 
           <ListGroup>
             <ListRow
