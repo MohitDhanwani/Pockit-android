@@ -1,10 +1,11 @@
+// Bill scanning server. NOT deployed yet: it needs Firebase's paid (Blaze) plan, and
+// the app shows scanning as "coming soon" (src/constants/features.ts) until then.
+// Account deletion runs inside the app instead (src/services/accountDeletion.ts).
 import { initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
-import { deleteUserData } from './accountDeletion.js';
 import { callGemini, isAllowedModel } from './scanRequest.js';
 
 initializeApp();
@@ -74,17 +75,3 @@ export const scanBill = onCall(
     return { status: result.status, body: result.body };
   }
 );
-
-/** Permanently deletes the caller's account and data (Settings → Delete account). */
-export const deleteAccount = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
-  const { uid, token } = requireUser(request);
-  const email = (token.email ?? '').trim().toLowerCase();
-  await deleteUserData(getFirestore(), uid, email);
-  try {
-    await getAuth().deleteUser(uid);
-  } catch (err) {
-    if (err?.code !== 'auth/user-not-found') throw err;
-  }
-  logger.info('account deleted', { uid });
-  return { ok: true };
-});

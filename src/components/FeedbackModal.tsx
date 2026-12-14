@@ -143,7 +143,7 @@ export function FeedbackModal({ visible, uid, email, displayName, onDismiss, onD
                 label="What do you like most?"
                 value={liked}
                 onChangeText={setLiked}
-                placeholder="e.g. Scanning bills is super quick"
+                placeholder="e.g. Splitting bills is super quick"
               />
               <Field
                 label="What should we improve?"

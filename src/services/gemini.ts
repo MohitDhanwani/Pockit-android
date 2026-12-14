@@ -141,10 +141,12 @@ export type ScanTransport = (req: ScanRequest) => Promise<ScanReply>;
  * Errors from the call itself are turned into statuses the retry rules understand.
  */
 const serverTransport: ScanTransport = async (req) => {
-  // Loaded lazily so unit tests never touch the backend SDK.
-  const { httpsCallable } = await import('firebase/functions');
-  const { functions } = await import('./firebase');
+  // Loaded lazily so unit tests never touch the backend SDK, and the functions client
+  // is only created once scanning is actually used (see BILL_SCAN_ENABLED).
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  const { app } = await import('./firebase');
   try {
+    const functions = getFunctions(app, 'asia-south1');
     const call = httpsCallable<ScanRequest, ScanReply>(functions, 'scanBill', { timeout: 60_000 });
     return (await call(req)).data;
   } catch (err) {

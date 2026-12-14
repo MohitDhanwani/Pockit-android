@@ -15,6 +15,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AddScanFab } from '../../src/components/AddScanFab';
+import { SoonTag } from '../../src/components/ScanComingSoon';
 import { AdminPausedBanner } from '../../src/components/AdminPanel';
 import { EmptyState } from '../../src/components/EmptyState';
 import {
@@ -28,6 +29,7 @@ import {
 } from '../../src/components/ui';
 import { CategoryIcon, getCategoryInfo } from '../../src/constants/categories';
 import { APP_COLORS } from '../../src/constants/theme';
+import { BILL_SCAN_ENABLED } from '../../src/constants/features';
 import {
   buildUnifiedExpenses,
   computeCategoryPie,
@@ -199,7 +201,7 @@ export default function HomeDashboardScreen() {
                     onPress={() => router.push('/expense/add')}
                   />
                   <PremiumButton
-                    title="Scan bill"
+                    title={BILL_SCAN_ENABLED ? 'Scan bill' : 'Scan bill · soon'}
                     variant="secondary"
                     compact
                     icon={<ScanLine size={15} color={APP_COLORS.primaryLight} />}
@@ -279,7 +281,10 @@ export default function HomeDashboardScreen() {
                     <IconTile color={color} size={34}>
                       <Icon size={16} color={color} strokeWidth={2.2} />
                     </IconTile>
-                    <Text style={styles.quickLabel}>{label}</Text>
+                    <View style={styles.quickLabelRow}>
+                      <Text style={styles.quickLabel}>{label}</Text>
+                      {label === 'Scan' && !BILL_SCAN_ENABLED ? <SoonTag /> : null}
+                    </View>
                   </Pressable>
                 ))}
               </FadeIn>
@@ -508,6 +513,7 @@ const styles = StyleSheet.create({
     borderColor: APP_COLORS.borderSubtle,
   },
   quickPressed: { backgroundColor: APP_COLORS.surfaceElevated, transform: [{ scale: 0.98 }] },
+  quickLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   quickLabel: { fontSize: 13, fontWeight: '600', color: APP_COLORS.text },
 
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

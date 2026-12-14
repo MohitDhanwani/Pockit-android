@@ -4,7 +4,9 @@ import { PenLine, Plus, ScanLine, X } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, FadeOutDown } from 'react-native-reanimated';
+import { BILL_SCAN_ENABLED } from '../constants/features';
 import { APP_COLORS } from '../constants/theme';
+import { SoonTag } from './ScanComingSoon';
 
 // Timing (not spring) so the menu settles without bouncing.
 const EASE_OUT = Easing.out(Easing.cubic);
@@ -48,6 +50,7 @@ export function AddScanFab() {
             <Pressable style={styles.actionPill} onPress={() => go('/scan')}>
               <ScanLine size={17} color={APP_COLORS.primary} strokeWidth={2.2} />
               <Text style={styles.actionText}>Scan bill</Text>
+              {BILL_SCAN_ENABLED ? null : <SoonTag />}
             </Pressable>
             <Pressable style={styles.actionPill} onPress={() => go('/expense/add')}>
               <PenLine size={17} color={APP_COLORS.text} strokeWidth={2.2} />

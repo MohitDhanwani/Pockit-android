@@ -26,8 +26,8 @@ const FEATURES = [
   {
     icon: ScanLine,
     color: '#38BDF8',
-    title: 'AI bill scanning',
-    desc: 'Snap any receipt — items & taxes extracted in seconds.',
+    title: 'AI bill scanning · coming soon',
+    desc: 'Snap any receipt and the items & taxes fill in by themselves.',
   },
   {
     icon: Repeat,
@@ -112,8 +112,7 @@ export default function LoginScreen() {
           <View style={styles.trustRow}>
             <ShieldCheck size={14} color={APP_COLORS.textMuted} strokeWidth={2} />
             <Text style={styles.trustText}>
-              Your data is private and synced securely to your account. Bill photos are read by
-              Google’s AI and not kept by Pockit.
+              Your data is private and synced securely to your account.
             </Text>
           </View>
 

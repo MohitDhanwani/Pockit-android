@@ -44,8 +44,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScanComingSoon } from '../../src/components/ScanComingSoon';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { FadeIn, IconTile, ListGroup, ListRow, PremiumButton } from '../../src/components/ui';
+import { BILL_SCAN_ENABLED } from '../../src/constants/features';
 import { APP_COLORS, RADIUS, SPACE, TYPE } from '../../src/constants/theme';
 import { GeminiScanError, scanReceipt } from '../../src/services/gemini';
 import { useProfileStore } from '../../src/stores/profileStore';
@@ -108,6 +110,11 @@ function safeDeleteCacheFile(uri: string | null | undefined) {
 }
 
 export default function ScanBillScreen() {
+  // While scanning is "coming soon", no photo is taken and nothing reaches the AI service.
+  return BILL_SCAN_ENABLED ? <ScanFlow /> : <ScanComingSoon />;
+}
+
+function ScanFlow() {
   const insets = useSafeAreaInsets();
   const profile = useProfileStore((s) => s.profile);
   const currency = profile?.currency ?? 'INR';

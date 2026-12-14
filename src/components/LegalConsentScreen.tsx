@@ -16,7 +16,7 @@ const POINTS = [
   },
   {
     Icon: ScanLine,
-    text: 'When you scan a bill, the photo is sent to Google’s AI to read it. Pockit doesn’t keep the photo.',
+    text: 'Bill scanning is coming soon. When it arrives, the photo will be sent to Google’s AI to read it, and Pockit won’t keep it.',
   },
   {
     Icon: ShieldCheck,

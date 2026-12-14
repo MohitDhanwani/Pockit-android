@@ -8,7 +8,6 @@ import {
   initializeAuth,
 } from 'firebase/auth';
 import { Firestore, getFirestore, initializeFirestore } from 'firebase/firestore';
-import { Functions, getFunctions } from 'firebase/functions';
 
 const firebaseConfig = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY ?? '',
@@ -48,7 +47,4 @@ if (getApps().length === 0) {
   db = getFirestore(app);
 }
 
-/** Server functions (bill scanning, account deletion); see functions/index.js. */
-const functions: Functions = getFunctions(app, 'asia-south1');
-
-export { app, auth, db, functions };
+export { app, auth, db };

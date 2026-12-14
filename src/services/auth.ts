@@ -1,6 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { GoogleAuthProvider, User, signInWithCredential, signOut } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  User,
+  deleteUser,
+  reauthenticateWithCredential,
+  signInWithCredential,
+  signOut,
+} from 'firebase/auth';
 import {
   arrayRemove,
   arrayUnion,
@@ -16,8 +23,8 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_CURRENCY } from '../constants/currencies';
 import { GroupDoc, UserDoc } from '../types';
-import { httpsCallable } from 'firebase/functions';
-import { auth, db, functions } from './firebase';
+import { deleteUserData } from './accountDeletion';
+import { auth, db } from './firebase';
 import { startUserListeners, stopAllListeners } from './listeners';
 import { withDeletedUndefined } from './firestoreUtils';
 import { cancelAllSubscriptionReminders } from './notifications';
@@ -168,22 +175,55 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth);
 }
 
+/** A fresh Google credential: deleting the sign-in needs a recent login. */
+async function freshGoogleCredential() {
+  configureGoogleSignIn();
+  let idToken: string | null | undefined;
+  try {
+    const silent = await GoogleSignin.signInSilently();
+    if (silent.type === 'success') idToken = silent.data.idToken;
+  } catch {
+    // Fall back to the account picker.
+  }
+  if (!idToken) {
+    const picked = await GoogleSignin.signIn();
+    if (picked.type !== 'success') throw new Error('Account deletion was cancelled.');
+    idToken = picked.data.idToken;
+  }
+  if (!idToken) throw new Error('Please sign in again, then delete your account.');
+  return GoogleAuthProvider.credential(idToken);
+}
+
 /**
- * Permanently deletes the account on the server (data, shared-group entries become
- * "Deleted user", sign-in removed), then clears this device and signs out.
+ * Permanently deletes the account: data first (shared-group entries become
+ * "Deleted user"), then the sign-in, then this device's leftovers.
  */
 export async function deleteMyAccount(): Promise<void> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Please sign in again.');
-  // Stop live updates first so the screens don't react to data vanishing underneath.
-  stopAllListeners();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in again.');
+  const uid = user.uid;
+  const emailLower = (user.email ?? '').trim().toLowerCase();
+
+  // Confirm who it is before touching any data, so a failed re-login deletes nothing.
   try {
-    const call = httpsCallable(functions, 'deleteAccount', { timeout: 300_000 });
-    await call();
+    await reauthenticateWithCredential(user, await freshGoogleCredential());
   } catch (err) {
-    startUserListeners(uid);
+    if ((err as { code?: string })?.code === 'auth/user-mismatch') {
+      throw new Error('Choose the same Google account you use for Pockit.');
+    }
     throw err;
   }
+
+  // Stop live updates so screens don't react to data vanishing underneath.
+  stopAllListeners();
+  try {
+    await deleteUserData(uid, emailLower);
+    await deleteUser(user);
+  } catch (err) {
+    if (auth.currentUser?.uid === uid) startUserListeners(uid);
+    throw err;
+  }
+
   await cancelAllSubscriptionReminders();
   // The app-usage counter kept on this device (see EngagementLayer).
   await AsyncStorage.removeItem(`pockit.activeMs.${uid}`).catch(() => {});
@@ -201,7 +241,7 @@ export async function deleteMyAccount(): Promise<void> {
   try {
     await signOut(auth);
   } catch {
-    // The sign-in no longer exists on the server; the local session is cleared anyway.
+    // deleteUser already signed this device out.
   }
 }
 

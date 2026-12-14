@@ -60,7 +60,8 @@ service cloud.firestore {
         && request.resource.data.rating >= 1
         && request.resource.data.rating <= 5;
       allow read: if isOwner(uid) || isAdmin();
-      allow delete: if isAdmin();
+      // Owners delete their own feedback when deleting their account.
+      allow delete: if isOwner(uid) || isAdmin();
     }
 
     // exact-email lookup only, no listing
@@ -70,6 +71,10 @@ service cloud.firestore {
       allow create, update: if verifiedEmail()
         && myEmail() == email
         && request.resource.data.uid == request.auth.uid;
+      // Account deletion (also fine when the entry was never created).
+      allow delete: if verifiedEmail()
+        && myEmail() == email
+        && (resource == null || resource.data.uid == request.auth.uid);
     }
 
     match /groups/{gid} {
@@ -85,11 +90,15 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid;
 
       // Members: may edit the group, add members / uids, and remove only themselves.
-      // They cannot transfer ownership or drop other members (which would orphan
-      // their expenses and corrupt balances).
+      // They cannot drop other members (which would orphan their expenses and corrupt
+      // balances). Only the owner can hand ownership on, and only to someone still in
+      // the group (used when the owner deletes their account).
       allow update: if signedIn()
         && request.auth.uid in resource.data.memberUids
-        && !changed().hasAny(['createdBy'])
+        && (!changed().hasAny(['createdBy'])
+            || (resource.data.createdBy == request.auth.uid
+                && request.resource.data.createdBy in request.resource.data.memberUids
+                && request.resource.data.createdBy != request.auth.uid))
         && request.resource.data.members.keys().hasAll(resource.data.members.keys())
         && resource.data.memberUids.toSet()
              .difference(request.resource.data.memberUids.toSet())
@@ -102,6 +111,15 @@ service cloud.firestore {
         && changed().hasOnly(['members', 'memberUids', 'pendingEmails'])
         && request.resource.data.memberUids.toSet()
              == resource.data.memberUids.toSet().union([request.auth.uid].toSet())
+        && request.resource.data.pendingEmails.toSet()
+             == resource.data.pendingEmails.toSet().difference([myEmail()].toSet())
+        && request.resource.data.members.keys().toSet()
+             == resource.data.members.keys().toSet();
+
+      // Invited user deleting their account: removes their own email from the invite
+      // list (and may anonymise the matching member entry) without joining.
+      allow update: if invited()
+        && changed().hasOnly(['members', 'pendingEmails'])
         && request.resource.data.pendingEmails.toSet()
              == resource.data.pendingEmails.toSet().difference([myEmail()].toSet())
         && request.resource.data.members.keys().toSet()
