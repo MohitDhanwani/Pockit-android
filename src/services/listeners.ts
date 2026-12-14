@@ -7,7 +7,7 @@ import { useSubscriptionStore } from '../stores/subscriptionStore';
 import { todayISO } from '../lib/dates';
 import { UserDoc } from '../types';
 import { subscribePersonalExpenses } from './expenses';
-import { ADMIN_EMAILS, isAdminEmail } from '../lib/admin';
+import { ADMIN_EMAIL_HASHES, isAdminEmail } from '../lib/admin';
 import { auth, db } from './firebase';
 import { subscribeGroupDetails, subscribeGroups } from './groups';
 import { rescheduleSubscriptionReminders } from './notifications';
@@ -80,8 +80,8 @@ export function startUserListeners(uid: string): void {
   subStore.setLoading(true);
   groupStore.setLoading(true);
 
-  // Admins are configured in .env (EXPO_PUBLIC_ADMIN_EMAILS); known instantly.
-  useAppConfigStore.getState().setAdmin(isAdminEmail(auth.currentUser?.email, ADMIN_EMAILS));
+  // Admins are configured in .env (only their hashes ship in the app); known instantly.
+  useAppConfigStore.getState().setAdmin(isAdminEmail(auth.currentUser?.email, ADMIN_EMAIL_HASHES));
 
   // Every listener gets an error handler: without one a permission/network error
   // left the store in `loading: true` forever (endless spinner).

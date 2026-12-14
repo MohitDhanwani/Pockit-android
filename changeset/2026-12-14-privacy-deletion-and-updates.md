@@ -93,7 +93,18 @@ Added for account deletion:
 
 Firebase confirmed these rules compile (a dry run that published nothing).
 
-## 7. Other fixes
+## 7. Admin email kept out of the app
+
+- The app used to contain the admin email in readable form (`EXPO_PUBLIC_ADMIN_EMAILS`). It now ships only a salted SHA-256 hash (`EXPO_PUBLIC_ADMIN_EMAIL_HASHES`) and hashes the signed-in user's email to decide whether to show the admin panel (`src/lib/admin.ts`, pure-JS `src/lib/sha256.ts`, so no new native module and no rebuild).
+- Admin rights are still enforced by the database rules, which get the real list from `ADMIN_EMAILS` in `.env` (renamed from `EXPO_PUBLIC_ADMIN_EMAILS`; the old name is still read). `npm run rules:sync` prints the matching hash line if `.env` is out of date.
+- The hash is set in `.env` and in EAS (development, preview, production). If you add or change an admin: edit `ADMIN_EMAILS`, run `npm run rules:deploy`, then copy the printed `EXPO_PUBLIC_ADMIN_EMAIL_HASHES` into `.env` and EAS and publish an update.
+- Checked: an exported Android bundle contains the hash and not the email.
+
+## 8. Old AI key
+
+The build 2 APK contains the old AI key (it was built before the key moved out of the app). That key was deleted in Google AI Studio on 14 Dec 2026, so it no longer works. Any future key must live only in the server function's secret.
+
+## 9. Other fixes
 
 - The login screen no longer claims "Bill photos are never stored". It now only says data is private and synced to the account.
 - `.env.example` lists the new `LEGAL_*` values. The AI key is now `GEMINI_API_KEY`, used only for the live test and never `EXPO_PUBLIC_`.
@@ -128,7 +139,7 @@ Don't run a plain `firebase deploy`: it would also try to deploy the scanning se
 ## Verification
 
 - `npx tsc --noEmit` and `npx expo lint`: clean.
-- `npm test`: 83 pass, including group-deletion planning and the "no tech names on screen" check. `npm --prefix functions test`: 2 pass.
+- `npm test`: 86 pass (incl. SHA-256 vs Node crypto and admin hash parity), including group-deletion planning and the "no tech names on screen" check. `npm --prefix functions test`: 2 pass.
 - The Android fingerprint matches commit `cf9ce70`, so builds from then accept this as an over-the-air update.
 
 ## Commits

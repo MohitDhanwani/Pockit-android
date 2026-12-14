@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    background: #0A0A0D;
+    font-family: -apple-system, "SF Pro Display", "Inter", system-ui, sans-serif;
+    color: #FAFAFA;
+    position: relative;
+  }
+  .glow-a { position: absolute; left: -160px; top: -220px; width: 760px; height: 760px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(16,185,129,0.30) 0%, rgba(16,185,129,0) 65%); }
+  .glow-b { position: absolute; right: -120px; bottom: -260px; width: 720px; height: 720px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(129,140,248,0.24) 0%, rgba(129,140,248,0) 65%); }
+  .grid { position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(ellipse at 30% 40%, black 20%, transparent 75%); }
+
+  .left { position: absolute; left: 72px; top: 64px; width: 600px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 10px 30px rgba(16,185,129,0.25); }
+  .word { font-size: 30px; font-weight: 800; letter-spacing: -1.2px; }
+  .word span { color: #10B981; }
+  h1 { margin-top: 48px; font-size: 54px; line-height: 1.04; font-weight: 800; letter-spacing: -2.2px; }
+  h1 em { font-style: normal; background: linear-gradient(90deg, #6EE7B7, #34D399 45%, #818CF8);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 20px; font-size: 20px; line-height: 1.45; color: #A1A1AA; max-width: 520px; }
+  .chips { margin-top: 34px; display: flex; gap: 10px; }
+  .chip { font-size: 14px; font-weight: 600; color: #D4D4D8; padding: 8px 14px; border-radius: 999px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); }
+  .chip b { color: #34D399; font-weight: 700; }
+
+  /* phone */
+  .phone { position: absolute; right: 118px; top: 52px; width: 292px; height: 600px; border-radius: 44px;
+    background: #050507; padding: 10px; transform: rotate(4deg);
+    box-shadow: 0 0 0 1.5px #2A2A31, 0 40px 80px rgba(0,0,0,0.6), 0 0 120px rgba(16,185,129,0.18); }
+  .screen { width: 100%; height: 100%; border-radius: 35px; background: #0A0A0D; overflow: hidden; position: relative; padding: 38px 16px 0; }
+  .notch { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 84px; height: 22px; border-radius: 12px; background: #000; }
+  .over { font-size: 9px; letter-spacing: 1px; color: #71717A; font-weight: 700; }
+  .hello { display: flex; justify-content: space-between; align-items: center; margin-top: 3px; }
+  .hello h3 { font-size: 17px; font-weight: 700; letter-spacing: -0.4px; }
+  .av { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #34D399, #818CF8); }
+  .card { margin-top: 14px; border-radius: 18px; padding: 14px; background: linear-gradient(160deg, rgba(16,185,129,0.16), rgba(20,20,24,0.9) 60%);
+    border: 1px solid rgba(52,211,153,0.22); }
+  .lbl { font-size: 9px; letter-spacing: 1.2px; color: #A1A1AA; font-weight: 700; }
+  .total { font-size: 32px; font-weight: 800; letter-spacing: -1.4px; margin-top: 2px; }
+  .delta { display: inline-block; margin-top: 6px; font-size: 10px; font-weight: 700; color: #34D399; background: rgba(52,211,153,0.12); padding: 3px 8px; border-radius: 999px; }
+  .bar { margin-top: 12px; height: 6px; border-radius: 3px; background: #27272A; overflow: hidden; }
+  .bar i { display: block; width: 62%; height: 100%; background: linear-gradient(90deg, #10B981, #34D399); border-radius: 3px; }
+  .barlbl { display: flex; justify-content: space-between; font-size: 9px; color: #71717A; margin-top: 5px; }
+  .quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .q { border-radius: 14px; background: #141418; border: 1px solid #222227; padding: 10px 0 8px; text-align: center; font-size: 10px; font-weight: 600; }
+  .q .ic { width: 24px; height: 24px; margin: 0 auto 5px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .q svg, .row svg { width: 13px; height: 13px; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .soon { font-size: 6.5px; font-weight: 800; color: #34D399; border: 1px solid #2A2A31; border-radius: 4px; padding: 0 3px; margin-left: 3px; vertical-align: 1px; }
+  .sect { margin-top: 14px; font-size: 9px; letter-spacing: 1.2px; color: #71717A; font-weight: 700; }
+  .stack { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 8px; gap: 2px; }
+  .row { display: flex; align-items: center; gap: 9px; margin-top: 10px; }
+  .row .ic { width: 26px; height: 26px; border-radius: 8px; flex: none; display: flex; align-items: center; justify-content: center; }
+  .row .t { flex: 1; font-size: 11px; font-weight: 600; }
+  .row .t small { display: block; font-size: 9px; color: #71717A; font-weight: 500; margin-top: 1px; }
+  .row .a { font-size: 11px; font-weight: 700; }
+
+  /* floating cards */
+  .float { position: absolute; border-radius: 16px; padding: 12px 14px; background: rgba(20,20,24,0.92);
+    border: 1px solid rgba(255,255,255,0.09); box-shadow: 0 20px 40px rgba(0,0,0,0.5); display: flex; gap: 10px; align-items: center; }
+  .float .ic { width: 32px; height: 32px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+  .float .t { font-size: 12.5px; font-weight: 700; }
+  .float .t small { display: block; font-size: 11px; color: #A1A1AA; font-weight: 500; margin-top: 2px; }
+  .f1 { right: 398px; top: 418px; transform: rotate(-3deg); }
+  .f2 { right: 52px; top: 520px; transform: rotate(3deg); }
+</style>
+</head>
+<body>
+  <div class="glow-a"></div><div class="glow-b"></div><div class="grid"></div>
+
+  <div class="left">
+    <div class="brand">
+      <img src="pockit-logo-512.png" alt="">
+      <div class="word">pockit<span>.</span></div>
+    </div>
+    <h1>Spending, splits &amp;<br>subscriptions, <em>in one<br>pocket.</em></h1>
+    <p class="sub">Track every expense, split bills with friends and never miss a renewal again.</p>
+    <div class="chips">
+      <div class="chip"><b>Free</b> forever</div>
+      <div class="chip">No ads</div>
+      <div class="chip">Android</div>
+    </div>
+  </div>
+
+  <div class="phone"><div class="screen">
+    <div class="notch"></div>
+    <div class="over">SUNDAY, 14 DEC</div>
+    <div class="hello"><h3>Good evening, Riya</h3><div class="av"></div></div>
+
+    <div class="card">
+      <div class="lbl">SPENT THIS MONTH</div>
+      <div class="total">₹24,580</div>
+      <div class="delta">▼ 12% vs last month</div>
+      <div class="bar"><i></i></div>
+      <div class="barlbl"><span>Budget ₹40,000</span><span>₹15,420 left</span></div>
+    </div>
+
+    <div class="quick">
+      <div class="q"><div class="ic" style="background:rgba(16,185,129,0.18)"><svg viewBox="0 0 24 24" stroke="#10B981"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg></div>Scan<span class="soon">SOON</span></div>
+      <div class="q"><div class="ic" style="background:rgba(250,250,250,0.12)"><svg viewBox="0 0 24 24" stroke="#FAFAFA"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>Add</div>
+      <div class="q"><div class="ic" style="background:rgba(129,140,248,0.2)"><svg viewBox="0 0 24 24" stroke="#818CF8"><path d="M16 3h5v5M8 3H3v5M12 22v-8.3a4 4 0 0 0-1.2-2.9L3 3M21 3l-6.2 6.2"/></svg></div>Split</div>
+    </div>
+
+    <div class="sect">WHERE IT WENT</div>
+    <div class="stack">
+      <i style="flex:34;background:#10B981"></i><i style="flex:22;background:#818CF8"></i>
+      <i style="flex:16;background:#F59E0B"></i><i style="flex:12;background:#38BDF8"></i><i style="flex:8;background:#F472B6"></i>
+    </div>
+
+    <div class="row"><div class="ic" style="background:rgba(16,185,129,0.18)"><svg viewBox="0 0 24 24" stroke="#10B981"><path d="M3 2v7a3 3 0 0 0 6 0V2M6 2v20M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3v7"/></svg></div><div class="t">Food &amp; dining<small>18 expenses</small></div><div class="a">₹8,360</div></div>
+    <div class="row"><div class="ic" style="background:rgba(129,140,248,0.2)"><svg viewBox="0 0 24 24" stroke="#818CF8"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg></div><div class="t">Rent &amp; bills<small>3 expenses</small></div><div class="a">₹5,400</div></div>
+    <div class="row"><div class="ic" style="background:rgba(245,158,11,0.2)"><svg viewBox="0 0 24 24" stroke="#F59E0B"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></div><div class="t">Travel<small>Goa trip · split</small></div><div class="a">₹3,930</div></div>
+  </div></div>
+
+  <div class="float f1">
+    <div class="ic" style="background:rgba(129,140,248,0.2)">👥</div>
+    <div class="t">Arjun owes you ₹1,240<small>Goa trip · split 4 ways</small></div>
+  </div>
+  <div class="float f2">
+    <div class="ic" style="background:rgba(245,158,11,0.2)">🔔</div>
+    <div class="t">Netflix renews in 3 days<small>₹649 · monthly</small></div>
+  </div>
+</body>
+</html>

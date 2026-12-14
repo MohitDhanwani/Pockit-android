@@ -16,7 +16,7 @@ import { db } from './firebase';
 /**
  * Global switches live in config/app. Anyone can read it (the update screen has to
  * work before sign-in, and it holds no private data); only emails in
- * EXPO_PUBLIC_ADMIN_EMAILS may write it, enforced by firestore.rules
+ * ADMIN_EMAILS (.env) may write it, enforced by firestore.rules
  * (synced by `npm run rules:sync`).
  */
 const configRef = () => doc(db, 'config', 'app');

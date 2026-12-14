@@ -1,5 +1,5 @@
 import * as Application from 'expo-application';
-import { ADMIN_EMAILS, isAdminEmail } from '../lib/admin';
+import { ADMIN_EMAIL_HASHES, isAdminEmail } from '../lib/admin';
 import { isUpdateRequired, parseBuildNumber } from '../lib/appUpdate';
 import { AppAccess, resolveAppAccess } from '../lib/engagement';
 import { useAppConfigStore } from '../stores/appConfigStore';
@@ -15,8 +15,8 @@ export function useAppAccess(): AppAccess {
   const minBuild = useAppConfigStore((s) => s.minBuild);
   const adminChecked = useAppConfigStore((s) => s.adminChecked);
   const isAdminFlag = useAppConfigStore((s) => s.isAdmin);
-  // Admins come from .env, so this is known synchronously from the auth email.
-  const isAdmin = isAdminFlag || isAdminEmail(user?.email, ADMIN_EMAILS);
+  // Admins come from .env (hashed), so this is known synchronously from the auth email.
+  const isAdmin = isAdminFlag || isAdminEmail(user?.email, ADMIN_EMAIL_HASHES);
 
   return resolveAppAccess({
     signedIn: !!user,
