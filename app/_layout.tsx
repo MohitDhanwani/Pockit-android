@@ -66,6 +66,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const profileLoading = useProfileStore((s) => s.loading);
   const currentUidRef = useRef<string | null>(null);
   const pauseMessage = useAppConfigStore((s) => s.message);
+  const downloadUrl = useAppConfigStore((s) => s.downloadUrl);
   const updateMessage = useAppConfigStore((s) => s.updateMessage);
   const access = useAppAccess();
 
@@ -194,7 +195,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       {access === 'update_required' ? (
         // Outdated build: covers everything, login included (admins are exempt).
         <View style={StyleSheet.absoluteFill}>
-          <UpdateRequiredScreen message={updateMessage} />
+          <UpdateRequiredScreen downloadUrl={downloadUrl} message={updateMessage} />
         </View>
       ) : ready && access === 'paused' ? (
         <View style={StyleSheet.absoluteFill}>

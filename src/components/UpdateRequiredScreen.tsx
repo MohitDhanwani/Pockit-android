@@ -2,22 +2,21 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Download, RefreshCw, ShieldCheck } from 'lucide-react-native';
 import React from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import { PLAY_STORE_MARKET_URL, PLAY_STORE_WEB_URL } from '../constants/legal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { APP_COLORS, RADIUS, SPACE } from '../constants/theme';
 import { IconTile, PremiumButton } from './ui';
 
 /**
  * Shown when this build is older than the minimum set from the admin panel. It
- * can't be dismissed; updating from Google Play (same app, data kept) removes it.
- * Play doesn't allow apps to update themselves from anywhere else, so there is no
- * download link.
+ * can't be dismissed; installing the new version (same app, data kept) removes it.
  */
-export function UpdateRequiredScreen({ message }: { message: string }) {
-  const openStore = () => {
-    void Linking.openURL(PLAY_STORE_MARKET_URL).catch(() => Linking.openURL(PLAY_STORE_WEB_URL));
-  };
-
+export function UpdateRequiredScreen({
+  downloadUrl,
+  message,
+}: {
+  downloadUrl: string;
+  message: string;
+}) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -38,23 +37,27 @@ export function UpdateRequiredScreen({ message }: { message: string }) {
         <Text style={styles.title}>New version available</Text>
         <Text style={styles.body}>
           {message ||
-            'We’ve fixed bugs and made Pockit better. Update the app to keep using it.'}
+            'We’ve fixed bugs and made Pockit better. Download the new version to keep using the app.'}
         </Text>
 
         <View style={styles.card}>
           <ShieldCheck size={16} color={APP_COLORS.primaryLight} />
           <Text style={styles.cardText}>
-            Your account and all your data stay exactly as they are.
+            Install it over this app. Your account and all your data stay exactly as they are.
           </Text>
         </View>
       </View>
 
-      <PremiumButton
-        title="Update on Google Play"
-        variant="emerald"
-        icon={<Download size={18} color="#09090B" strokeWidth={2.2} />}
-        onPress={openStore}
-      />
+      {downloadUrl ? (
+        <PremiumButton
+          title="Download update"
+          variant="emerald"
+          icon={<Download size={18} color="#09090B" strokeWidth={2.2} />}
+          onPress={() => void Linking.openURL(downloadUrl)}
+        />
+      ) : (
+        <Text style={styles.noLink}>Ask the Pockit team for the latest version.</Text>
+      )}
     </View>
   );
 }
@@ -84,4 +87,5 @@ const styles = StyleSheet.create({
     marginTop: SPACE.sm,
   },
   cardText: { flex: 1, fontSize: 13, lineHeight: 19, color: APP_COLORS.textSecondary },
+  noLink: { fontSize: 13, color: APP_COLORS.textMuted, textAlign: 'center', paddingVertical: SPACE.md },
 });
