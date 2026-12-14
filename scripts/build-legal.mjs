@@ -4,10 +4,16 @@
 // Runs automatically before `firebase deploy --only hosting` (see firebase.json).
 // Not an npm script on purpose: package.json scripts are part of the build
 // fingerprint, and changing them would stop installed apps getting OTA updates.
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const SRC = 'legal';
+// Works from any folder and needs no --env-file flag: the Firebase CLI warns about
+// (and skips) predeploy commands containing '='.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+if (existsSync(join(ROOT, '.env'))) process.loadEnvFile(join(ROOT, '.env'));
+
+const SRC = join(ROOT, 'legal');
 const OUT = join(SRC, 'dist');
 
 const values = {
@@ -43,5 +49,5 @@ for (const file of readdirSync(SRC).filter((f) => f.endsWith('.html') && !f.star
     process.exit(1);
   }
   writeFileSync(join(OUT, file), page);
-  console.log(`built ${OUT}/${file}`);
+  console.log(`built legal/dist/${file}`);
 }

@@ -22,7 +22,7 @@
   ],
   "hosting": {
     "predeploy": [
-      "node --env-file=.env scripts/build-legal.mjs"
+      "node \"$PROJECT_DIR/scripts/build-legal.mjs\""
     ],
     "public": "legal/dist",
     "cleanUrls": true,

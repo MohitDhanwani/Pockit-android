@@ -80,7 +80,7 @@ There is also a public **web page** for deletion requests without the app (see s
 ## 5. Public legal pages (`legal/`)
 
 - `privacy`, `terms`, `delete-account` and an index page, served free from Firebase Hosting at `https://<project-id>.web.app`.
-- Your name, contact email, city and effective date come from `.env` (`LEGAL_OWNER_NAME`, `LEGAL_CONTACT_EMAIL`, `LEGAL_CITY`, `LEGAL_EFFECTIVE_DATE`). They are filled in automatically when you deploy, by `scripts/build-legal.mjs` into the gitignored `legal/dist/`, so they never go into git.
+- Your name, contact email, city and effective date come from `.env` (`LEGAL_OWNER_NAME`, `LEGAL_CONTACT_EMAIL`, `LEGAL_CITY`, `LEGAL_EFFECTIVE_DATE`). They are filled in automatically when you deploy, by `scripts/build-legal.mjs` (it reads `.env` itself) into the gitignored `legal/dist/`, so they never go into git. To preview the pages without deploying, run `node scripts/build-legal.mjs` and open the files in `legal/dist/`.
 - The privacy policy covers what's collected and why, who sees it, how long it's kept, user rights, 18+ only, security, and a grievance contact (India's IT Rules and DPDP Act). **Have a lawyer review it before a public launch.**
 
 ## 6. Database rules (`firestore.rules`)
