@@ -1,0 +1,2 @@
+# Built pages with your name/email filled in from .env (scripts/build-legal.mjs)
+dist/

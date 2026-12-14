@@ -1,12 +1,14 @@
-// Builds the public legal pages (privacy, terms, account deletion) into legal-dist/
+// Builds the public legal pages (privacy, terms, account deletion) into legal/dist/
 // for web hosting. Your name, contact email and city come from .env so they stay
 // out of git, like the admin emails in the database rules.
-//   npm run legal:build      then      npm run legal:deploy
+// Runs automatically before `firebase deploy --only hosting` (see firebase.json).
+// Not an npm script on purpose: package.json scripts are part of the build
+// fingerprint, and changing them would stop installed apps getting OTA updates.
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const SRC = 'legal';
-const OUT = 'legal-dist';
+const OUT = join(SRC, 'dist');
 
 const values = {
   OWNER_NAME: process.env.LEGAL_OWNER_NAME?.trim(),

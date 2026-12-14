@@ -43,6 +43,3 @@ yarn-error.*
 
 # Firestore rules with admin emails filled in from .env (npm run rules:sync)
 firestore.generated.rules
-
-# Legal pages with your name/email filled in from .env (npm run legal:build)
-legal-dist/

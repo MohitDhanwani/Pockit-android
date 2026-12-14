@@ -18,18 +18,23 @@ Gets the Android app ready for Google Play review and India's data rules.
 
 ## Public pages (new `legal/`)
 
-`privacy`, `terms`, `delete-account` (the web deletion link Play requires) and an index. `npm run legal:build` fills owner name, contact email, city and effective date from `.env` (`LEGAL_*`) into `legal-dist/` (gitignored); `npm run legal:deploy` publishes to `https://<project-id>.web.app`.
+`privacy`, `terms`, `delete-account` (the web deletion link Play requires) and an index. `scripts/build-legal.mjs` fills owner name, contact email, city and effective date from `.env` (`LEGAL_*`) into `legal/dist/` (gitignored); it runs automatically before `firebase deploy --only hosting`, which publishes to `https://<project-id>.web.app`.
 
 ## Deploy order
 
 1. Firebase project on the Blaze plan; Gemini key's project on paid billing.
-2. `firebase functions:secrets:set GEMINI_API_KEY` then `npm run functions:deploy`.
-3. Fill `LEGAL_*` in `.env`, then `npm run legal:deploy`.
+2. `firebase functions:secrets:set GEMINI_API_KEY` then `firebase deploy --only functions` (installs and tests `functions/` first).
+3. Fill `LEGAL_*` in `.env`, then `firebase deploy --only hosting`.
 4. Publish the app update (`eas update`) — JS only, no new native code.
 5. Rotate the old Gemini key (it shipped inside earlier builds).
+
+## Keeping OTA updates working
+
+`package.json` scripts and the root `.gitignore` are part of the build fingerprint (`runtimeVersion: fingerprint`). Changing either makes installed builds ignore `eas update`, so the new deploy commands live in `firebase.json` predeploy hooks and the legal build's ignore rule in `legal/.gitignore`. Server tests run with `npm --prefix functions test`.
 
 ## Verification
 
 - `npx tsc --noEmit`, `npx expo lint`: clean.
-- `npm test`: 79 app tests + 4 server tests pass (new: server transport, error-status mapping, daily limit message, timeout, key absent from the app; deletion anonymises, re-owns, deletes solo groups, forgets invites).
+- `npm test` (79 app tests) and `npm --prefix functions test` (4 server tests) pass (new: server transport, error-status mapping, daily limit message, timeout, key absent from the app; deletion anonymises, re-owns, deletes solo groups, forgets invites).
+- Android fingerprint matches the previous commit, so installed builds accept this as an OTA update.
 - Not run against a real device or deployed functions yet.

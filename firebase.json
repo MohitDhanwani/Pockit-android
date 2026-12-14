@@ -13,11 +13,18 @@
         "*.test.js",
         ".git",
         "*.log"
+      ],
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" ci",
+        "npm --prefix \"$RESOURCE_DIR\" test"
       ]
     }
   ],
   "hosting": {
-    "public": "legal-dist",
+    "predeploy": [
+      "node --env-file=.env scripts/build-legal.mjs"
+    ],
+    "public": "legal/dist",
     "cleanUrls": true,
     "ignore": [
       "firebase.json",
