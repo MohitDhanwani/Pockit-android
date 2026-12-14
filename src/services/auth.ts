@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { GoogleAuthProvider, User, signInWithCredential, signOut } from 'firebase/auth';
 import {
@@ -15,7 +16,9 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_CURRENCY } from '../constants/currencies';
 import { GroupDoc, UserDoc } from '../types';
-import { auth, db } from './firebase';
+import { httpsCallable } from 'firebase/functions';
+import { auth, db, functions } from './firebase';
+import { startUserListeners, stopAllListeners } from './listeners';
 import { withDeletedUndefined } from './firestoreUtils';
 import { cancelAllSubscriptionReminders } from './notifications';
 
@@ -163,4 +166,48 @@ export async function signOutUser(): Promise<void> {
     // Ignore if not signed in via Google Play Services
   }
   await signOut(auth);
+}
+
+/**
+ * Permanently deletes the account on the server (data, shared-group entries become
+ * "Deleted user", sign-in removed), then clears this device and signs out.
+ */
+export async function deleteMyAccount(): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Please sign in again.');
+  // Stop live updates first so the screens don't react to data vanishing underneath.
+  stopAllListeners();
+  try {
+    const call = httpsCallable(functions, 'deleteAccount', { timeout: 300_000 });
+    await call();
+  } catch (err) {
+    startUserListeners(uid);
+    throw err;
+  }
+  await cancelAllSubscriptionReminders();
+  // The app-usage counter kept on this device (see EngagementLayer).
+  await AsyncStorage.removeItem(`pockit.activeMs.${uid}`).catch(() => {});
+  try {
+    // Also removes Pockit from the Google account's connected apps.
+    await GoogleSignin.revokeAccess();
+  } catch {
+    // Not signed in through Google on this device.
+  }
+  try {
+    await GoogleSignin.signOut();
+  } catch {
+    // ignore
+  }
+  try {
+    await signOut(auth);
+  } catch {
+    // The sign-in no longer exists on the server; the local session is cleared anyway.
+  }
+}
+
+/** Records that the user is 18+ and accepted the current terms and privacy policy. */
+export async function acceptLegalTerms(uid: string, version: number): Promise<void> {
+  await updateDoc(doc(db, 'users', uid), {
+    legal: { version, ageConfirmed: true, acceptedAt: serverTimestamp() },
+  });
 }

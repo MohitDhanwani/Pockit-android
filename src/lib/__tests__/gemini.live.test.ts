@@ -1,6 +1,7 @@
 /// <reference types="node" />
-// Live smoke test against the real Gemini API. Run before a release:
-//   npm run test:gemini-live
+// Live smoke test against the real Gemini API, using the same request the server
+// function sends (functions/scanRequest.js). Run before a release:
+//   npm run test:gemini-live      (needs GEMINI_API_KEY in .env; never EXPO_PUBLIC_)
 // Skipped in the normal `npm test` run (no network, no API key needed there).
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -10,6 +11,7 @@ import {
   GeminiScanError,
   resetGeminiModelCache,
   scanReceipt,
+  setScanTransport,
 } from '../../services/gemini';
 
 const LIVE = process.env.GEMINI_LIVE === '1';
@@ -30,7 +32,7 @@ async function ping(model: string) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-goog-api-key': process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '',
+        'x-goog-api-key': process.env.GEMINI_API_KEY ?? '',
       },
       body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }] }),
     }
@@ -40,7 +42,7 @@ async function ping(model: string) {
 }
 
 test('API key is configured', { skip }, () => {
-  assert.ok(process.env.EXPO_PUBLIC_GEMINI_API_KEY, 'EXPO_PUBLIC_GEMINI_API_KEY is not set');
+  assert.ok(process.env.GEMINI_API_KEY, 'GEMINI_API_KEY is not set');
 });
 
 test('configured model answers generateContent (no 404)', { skip }, async () => {
@@ -55,6 +57,10 @@ test('configured model answers generateContent (no 404)', { skip }, async () => 
 
 test('full scan pipeline reaches Gemini and parses its structured reply', { skip }, async () => {
   resetGeminiModelCache();
+  // Plain JS module shared with the server; imported by path so it stays untyped here.
+  const serverPath = '../../../functions/scanRequest.js';
+  const { callGemini } = await import(serverPath);
+  setScanTransport((req) => callGemini({ ...req, apiKey: process.env.GEMINI_API_KEY }));
   try {
     await scanReceipt(blankPngBase64(), 'image/png', 'INR');
     // A blank image being read as a receipt is odd but still proves the round trip.
@@ -65,5 +71,7 @@ test('full scan pipeline reaches Gemini and parses its structured reply', { skip
       'not_receipt',
       `expected Gemini to say "not a receipt", got ${err.code}: ${err.message}`
     );
+  } finally {
+    setScanTransport(null);
   }
 });

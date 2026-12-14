@@ -1,46 +1,38 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import {
   DEFAULT_GEMINI_MODEL,
   GeminiScanError,
+  ScanRequest,
   buildModelChain,
+  callErrorToStatus,
   resetGeminiModelCache,
   scanReceipt,
+  setScanTransport,
 } from '../../services/gemini';
 
-// ---------- fetch mock ----------
+// ---------- server mock ----------
 
 type Reply = { status: number; body?: unknown };
-const realFetch = globalThis.fetch;
-let calls: { url: string; headers: Record<string, string>; body: any }[] = [];
+let calls: ScanRequest[] = [];
 
-/** Each model id maps to the reply it should give (default: 404). */
+/** Each model id maps to the reply the server should give (default: 404). */
 function mockGemini(replies: Record<string, Reply | Reply[]>) {
   const queues = new Map(
     Object.entries(replies).map(([k, v]) => [k, Array.isArray(v) ? [...v] : [v]])
   );
-  globalThis.fetch = (async (url: string, init: RequestInit) => {
-    calls.push({
-      url: String(url),
-      headers: init.headers as Record<string, string>,
-      body: JSON.parse(String(init.body)),
-    });
-    const model = /models\/([^:]+):generateContent/.exec(String(url))?.[1] ?? '';
-    const q = queues.get(model);
-    const reply = (q && (q.length > 1 ? q.shift() : q[0])) ?? {
-      status: 404,
-      body: { error: { code: 404, message: `This model models/${model} is no longer available.` } },
-    };
-    return new Response(JSON.stringify(reply.body ?? {}), {
-      status: reply.status,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }) as typeof fetch;
+  setScanTransport(async (req) => {
+    calls.push(req);
+    const q = queues.get(req.model);
+    const reply = (q && (q.length > 1 ? q.shift() : q[0])) ?? { status: 404, body: {} };
+    return { status: reply.status, body: reply.body ?? {} };
+  });
 }
 
-const modelsCalled = () =>
-  calls.map((c) => /models\/([^:]+):generateContent/.exec(c.url)?.[1]);
+const modelsCalled = () => calls.map((c) => c.model);
 
 function okReceipt(receipt: Record<string, unknown>): Reply {
   return {
@@ -76,12 +68,11 @@ const RECEIPT = {
 beforeEach(() => {
   calls = [];
   resetGeminiModelCache();
-  process.env.EXPO_PUBLIC_GEMINI_API_KEY = 'test-key';
   delete process.env.EXPO_PUBLIC_GEMINI_MODEL;
 });
 
 afterEach(() => {
-  globalThis.fetch = realFetch;
+  setScanTransport(null);
 });
 
 // ---------- model selection ----------
@@ -135,23 +126,47 @@ test('404 on every model gives a clear config_error instead of a raw 404', async
 
 // ---------- other failures are not masked by the fallback ----------
 
-test('an invalid API key (403) fails immediately without trying other models', async () => {
+test('a rejected request (403) fails immediately without trying other models', async () => {
   mockGemini({ [DEFAULT_GEMINI_MODEL]: { status: 403, body: { error: { code: 403 } } } });
   await assert.rejects(scanReceipt('BASE64', 'image/jpeg', 'INR'), (err: unknown) => {
     assert.ok(err instanceof GeminiScanError);
     assert.equal(err.code, 'config_error');
-    assert.match(err.detail ?? '', /API key/);
+    assert.match(err.detail ?? '', /rejected/);
     assert.doesNotMatch(err.message, /gemini|api key|403/i);
     return true;
   });
   assert.equal(calls.length, 1);
 });
 
-test('a missing API key is reported without any network call', async () => {
-  delete process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-  mockGemini({});
-  await assert.rejects(scanReceipt('BASE64', 'image/jpeg', 'INR'), { code: 'config_error' });
-  assert.equal(calls.length, 0);
+test('the app never holds the scanning key', () => {
+  const src = readFileSync(join(process.cwd(), 'src/services/gemini.ts'), 'utf8');
+  assert.doesNotMatch(src, /EXPO_PUBLIC_GEMINI_API_KEY|generativelanguage\.googleapis/);
+});
+
+test('failed server calls map to statuses the retry rules understand', () => {
+  assert.equal(callErrorToStatus('functions/unauthenticated'), 401);
+  assert.equal(callErrorToStatus('functions/not-found'), 403, 'undeployed function is not a retired model');
+  assert.equal(callErrorToStatus('functions/resource-exhausted'), 429);
+  assert.equal(callErrorToStatus('functions/unavailable'), 503);
+  assert.equal(callErrorToStatus(undefined), 500);
+});
+
+test('the daily scan limit gets its own message', async () => {
+  mockGemini({ [DEFAULT_GEMINI_MODEL]: { status: 429, body: { error: { reason: 'DAILY_LIMIT' } } } });
+  await assert.rejects(scanReceipt('BASE64', 'image/jpeg', 'INR'), (err: unknown) => {
+    assert.ok(err instanceof GeminiScanError);
+    assert.equal(err.code, 'rate_limit');
+    assert.match(err.message, /today/);
+    return true;
+  });
+});
+
+test('a server call that never answers times out', async () => {
+  setScanTransport(() => new Promise(() => {}));
+  await assert.rejects(
+    scanReceipt('BASE64', 'image/jpeg', 'INR', undefined, { timeoutMs: 20 }),
+    { code: 'timeout' }
+  );
 });
 
 test('rate limit (429) is surfaced, not treated as a missing model', async () => {
@@ -167,19 +182,15 @@ test('a non-receipt image returns not_receipt', async () => {
 
 // ---------- request shape ----------
 
-test('request uses the v1beta generateContent endpoint, header key and JSON schema', async () => {
+test('the request carries the image, model and categories, not a prompt or key', async () => {
   mockGemini({ [DEFAULT_GEMINI_MODEL]: okReceipt(RECEIPT) });
   await scanReceipt('BASE64DATA', 'image/jpeg', 'INR');
 
   const [call] = calls;
-  assert.equal(
-    call.url,
-    `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent`
-  );
-  assert.equal(call.headers['x-goog-api-key'], 'test-key');
-  assert.ok(!call.url.includes('test-key'), 'API key must not be in the URL');
-  assert.equal(call.body.generationConfig.responseMimeType, 'application/json');
-  assert.equal(call.body.contents[0].parts[1].inlineData.data, 'BASE64DATA');
+  assert.deepEqual(Object.keys(call).sort(), ['categories', 'imageBase64', 'mimeType', 'model']);
+  assert.equal(call.model, DEFAULT_GEMINI_MODEL);
+  assert.equal(call.imageBase64, 'BASE64DATA');
+  assert.ok(call.categories.length > 3, 'sends the category keys');
 });
 
 test('parsed draft converts amounts to minor units and keeps line items', async () => {

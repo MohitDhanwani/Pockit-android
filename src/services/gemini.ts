@@ -62,7 +62,8 @@ export class GeminiScanError extends Error {
   }
 }
 
-const REQUEST_TIMEOUT_MS = 45_000;
+// The server gives the model 45s; allow for the trip to the server on top.
+const REQUEST_TIMEOUT_MS = 55_000;
 const MAX_ATTEMPTS = 2;
 
 /**
@@ -119,147 +120,124 @@ function normalizeISODate(raw: string | null | undefined): string | null {
     : null;
 }
 
-const RESPONSE_SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    isReceipt: { type: 'BOOLEAN' },
-    merchant: { type: 'STRING', nullable: true },
-    date: { type: 'STRING', nullable: true },
-    currency: { type: 'STRING', nullable: true },
-    items: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          name: { type: 'STRING' },
-          quantity: { type: 'NUMBER', nullable: true },
-          unitPrice: { type: 'NUMBER', nullable: true },
-          totalPrice: { type: 'NUMBER' },
-          category: { type: 'STRING' },
-        },
-        required: ['name', 'totalPrice', 'category'],
-      },
-    },
-    subtotal: { type: 'NUMBER', nullable: true },
-    tax: { type: 'NUMBER', nullable: true },
-    otherCharges: { type: 'NUMBER', nullable: true },
-    discount: { type: 'NUMBER', nullable: true },
-    roundOff: { type: 'NUMBER', nullable: true },
-    total: { type: 'NUMBER', nullable: true },
-  },
-  required: ['isReceipt', 'merchant', 'date', 'currency', 'items', 'total'],
+/** What the app sends to the bill-reading service (the server adds the prompt and key). */
+export interface ScanRequest {
+  model: string;
+  imageBase64: string;
+  mimeType: string;
+  categories: string[];
+}
+
+/** The model's HTTP status and JSON body, passed back by the server unchanged. */
+export interface ScanReply {
+  status: number;
+  body: unknown;
+}
+
+export type ScanTransport = (req: ScanRequest) => Promise<ScanReply>;
+
+/**
+ * Default transport: the `scanBill` server function, which holds the API key.
+ * Errors from the call itself are turned into statuses the retry rules understand.
+ */
+const serverTransport: ScanTransport = async (req) => {
+  // Loaded lazily so unit tests never touch the backend SDK.
+  const { httpsCallable } = await import('firebase/functions');
+  const { functions } = await import('./firebase');
+  try {
+    const call = httpsCallable<ScanRequest, ScanReply>(functions, 'scanBill', { timeout: 60_000 });
+    return (await call(req)).data;
+  } catch (err) {
+    return { status: callErrorToStatus((err as { code?: string })?.code), body: {} };
+  }
 };
 
+/** Exported for tests. Maps a failed server call to an HTTP-like status. */
+export function callErrorToStatus(code: string | undefined): number {
+  switch ((code ?? '').replace(/^functions\//, '')) {
+    case 'unauthenticated':
+    case 'permission-denied':
+      return 401;
+    case 'not-found': // server function not deployed: a setup problem, not a retired model
+    case 'invalid-argument':
+      return 403;
+    case 'resource-exhausted':
+      return 429;
+    case 'deadline-exceeded':
+      return 504;
+    case 'unavailable':
+    case 'internal':
+      return 503;
+    default:
+      return 500;
+  }
+}
+
+let transport: ScanTransport = serverTransport;
+
+/** Tests (and the live test) swap in their own transport; pass null to restore. */
+export function setScanTransport(t: ScanTransport | null) {
+  transport = t ?? serverTransport;
+}
+
 async function callGeminiOnce(
-  apiKey: string,
   model: string,
   base64: string,
   mimeType: string,
   categories: readonly string[],
   options: ScanReceiptOptions = {}
 ): Promise<z.infer<typeof GeminiReceiptSchema>> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const prompt = [
-    'Read this receipt or bill carefully.',
-    'Extract only what is clearly visible; use null for anything unreadable instead of guessing.',
-    'Return all amounts as plain decimal numbers (no currency symbols or commas).',
-    'Return dates as YYYY-MM-DD.',
-    `Classify each item into exactly one category key from this list: ${categories.join(', ')}.`,
-    'Set isReceipt to false if the image is not a receipt, invoice, or bill.',
-    'Handle Indian bills (GST, CGST/SGST, service charge, Rs and ₹) and handwritten bills as best as possible.',
-    'Indian bills write dates as DD/MM/YYYY (05/12/2026 is 5 December 2026).',
-    'Field rules, so the numbers add up exactly to the printed total:',
-    'items[].totalPrice is the line amount from the amount column (quantity × rate), not the rate; unitPrice is the rate.',
-    'tax is the SUM of every tax line (CGST + SGST + IGST + VAT + cess).',
-    'otherCharges is the sum of non-tax charges only (service charge, delivery, packaging, tip). Never include any tax in it.',
-    'discount is the total discount as a positive number.',
-    'roundOff is the round-off line exactly as printed, keeping its sign (e.g. -0.90 or 0.40), else null.',
-    'total is the final amount payable (grand total / net amount).',
-    'Never count the same printed amount in more than one field.',
-    'Before answering, check that the sum of item totals + tax + otherCharges − discount + roundOff equals total; if it does not, re-read the numbers from the image (especially the total) and correct them.',
-  ].join(' ');
-
   if (options.signal?.aborted) {
     throw new GeminiScanError('aborted', 'Scan cancelled.');
   }
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, options.timeoutMs ?? REQUEST_TIMEOUT_MS);
-  const onExternalAbort = () => controller.abort();
-  options.signal?.addEventListener('abort', onExternalAbort);
 
-  let response: Response;
-  let json: unknown;
+  // The request itself can't be cancelled mid-flight; racing it lets the user (or
+  // the timeout) move on straight away.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const stop = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(new GeminiScanError('timeout', 'Bill scan timed out. Please try again or enter manually.')),
+      options.timeoutMs ?? REQUEST_TIMEOUT_MS
+    );
+    onAbort = () => reject(new GeminiScanError('aborted', 'Scan cancelled.'));
+    options.signal?.addEventListener('abort', onAbort);
+  });
+
+  let reply: ScanReply;
   try {
-    response = await fetch(endpoint, {
-      signal: controller.signal,
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType,
-                  data: base64,
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
-          temperature: 0.1,
-        },
-      }),
-    });
-
-    if (response.ok) {
-      try {
-        json = await response.json();
-      } catch {
-        if (controller.signal.aborted) throw new Error('aborted');
-        throw new GeminiScanError('parse_error', 'Couldn’t read this bill. Try a clearer photo or enter it manually.', { detail: 'Response body was not JSON' });
-      }
-    }
+    reply = await Promise.race([
+      transport({ model, imageBase64: base64, mimeType, categories: [...categories] }),
+      stop,
+    ]);
   } catch (err) {
     if (err instanceof GeminiScanError) throw err;
-    if (timedOut) {
-      throw new GeminiScanError(
-        'timeout',
-        'Bill scan timed out. Please try again or enter manually.'
-      );
-    }
-    if (controller.signal.aborted) {
-      throw new GeminiScanError('aborted', 'Scan cancelled.');
-    }
     throw new GeminiScanError(
       'network',
       'Couldn’t connect. Check your internet connection and try again.'
     );
   } finally {
     clearTimeout(timer);
-    options.signal?.removeEventListener('abort', onExternalAbort);
+    if (onAbort) options.signal?.removeEventListener('abort', onAbort);
   }
 
-  if (response.status === 429) {
+  const { status } = reply;
+  const json = reply.body;
+
+  if (status === 429) {
+    const daily =
+      (json as { error?: { reason?: string } } | null)?.error?.reason === 'DAILY_LIMIT';
     throw new GeminiScanError(
       'rate_limit',
-      'Scanning is busy right now. Try again in a moment or enter the bill manually.',
-      { status: 429, detail: 'Quota or rate limit reached (429)' }
+      daily
+        ? 'You’ve reached today’s scan limit. Enter this bill manually or scan again tomorrow.'
+        : 'Scanning is busy right now. Try again in a moment or enter the bill manually.',
+      { status: 429, detail: daily ? 'Daily per-user scan limit reached' : 'Quota or rate limit reached (429)' }
     );
   }
 
-  if (response.status === 404) {
+  if (status === 404) {
     // Model id unknown or retired for this key; scanReceipt() tries the next model.
     throw new GeminiScanError(
       'config_error',
@@ -268,19 +246,19 @@ async function callGeminiOnce(
     );
   }
 
-  if (response.status === 401 || response.status === 403) {
+  if (status === 401 || status === 403) {
     throw new GeminiScanError(
       'config_error',
       'Bill scanning isn’t available right now. Please enter the bill manually.',
-      { status: response.status, detail: `Request rejected (${response.status}): check the API key` }
+      { status, detail: `Request rejected (${status}): check sign-in, the server function and its API key` }
     );
   }
 
-  if (!response.ok) {
+  if (status !== 200) {
     throw new GeminiScanError(
       'network',
       'Scan failed. Please try again or enter the bill manually.',
-      { status: response.status, detail: `HTTP ${response.status}` }
+      { status, detail: `HTTP ${status}` }
     );
   }
 
@@ -335,22 +313,13 @@ export async function scanReceipt(
   categories: readonly string[] = CATEGORY_KEYS,
   options: ScanReceiptOptions = {}
 ): Promise<ScannedBillDraft> {
-  const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
   const models = buildModelChain(process.env.EXPO_PUBLIC_GEMINI_MODEL);
-
-  if (!apiKey) {
-    throw new GeminiScanError(
-      'config_error',
-      'Bill scanning isn’t available right now. Please enter the bill manually.',
-      { detail: 'API key missing: set EXPO_PUBLIC_GEMINI_API_KEY in .env' }
-    );
-  }
 
   let result: z.infer<typeof GeminiReceiptSchema> | undefined;
   modelLoop: for (const model of models) {
     for (let attempt = 1; ; attempt++) {
       try {
-        result = await callGeminiOnce(apiKey, model, base64, mimeType, categories, options);
+        result = await callGeminiOnce(model, base64, mimeType, categories, options);
         workingModel = model;
         break modelLoop;
       } catch (err) {
@@ -371,7 +340,7 @@ export async function scanReceipt(
       {
         status: 404,
         detail:
-          `None of the models are available for this API key (tried ${models.join(', ')}). ` +
+          `None of the models are available (tried ${models.join(', ')}). ` +
           'Set EXPO_PUBLIC_GEMINI_MODEL to a current model.',
       }
     );
@@ -390,7 +359,7 @@ export async function scanReceipt(
   // whichever reading adds up. Costs a second call only for these bills.
   if (draft.reconcile === 'mismatch' && !options.signal?.aborted) {
     try {
-      const second = await callGeminiOnce(apiKey, workingModel ?? models[0], base64, mimeType, categories, options);
+      const second = await callGeminiOnce(workingModel ?? models[0], base64, mimeType, categories, options);
       if (second.isReceipt) {
         const retry = toDraft(second, userCurrency);
         if (retry.reconcile !== 'mismatch') draft = retry;

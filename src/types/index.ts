@@ -30,6 +30,12 @@ export interface UserDoc {
   profile: UserProfileData;
   settings: UserSettingsData;
   createdAt?: unknown;
+  /** Terms / privacy acceptance (see LEGAL_VERSION). Missing for users who never accepted. */
+  legal?: {
+    version: number;
+    ageConfirmed: boolean;
+    acceptedAt?: unknown;
+  };
   feedbackPrompt?: {
     status?: 'submitted' | 'dismissed';
     dismissCount?: number;

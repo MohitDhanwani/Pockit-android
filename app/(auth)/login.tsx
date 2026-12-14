@@ -1,10 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { PieChart, Repeat, ScanLine, ShieldCheck, Users } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PremiumButton } from '../../src/components/ui/PremiumButton';
 import { SpotlightCard } from '../../src/components/ui/SpotlightCard';
+import { PRIVACY_URL, TERMS_URL } from '../../src/constants/legal';
 import { APP_COLORS } from '../../src/constants/theme';
 import { signInWithGoogle } from '../../src/services/auth';
 import { userMessage } from '../../src/lib/userError';
@@ -111,9 +112,21 @@ export default function LoginScreen() {
           <View style={styles.trustRow}>
             <ShieldCheck size={14} color={APP_COLORS.textMuted} strokeWidth={2} />
             <Text style={styles.trustText}>
-              Your data is private and synced securely to your account. Bill photos are never stored.
+              Your data is private and synced securely to your account. Bill photos are read by
+              Google’s AI and not kept by Pockit.
             </Text>
           </View>
+
+          <Text style={styles.legalText}>
+            For ages 18+.{' '}
+            <Text style={styles.legalLink} onPress={() => void Linking.openURL(PRIVACY_URL)}>
+              Privacy Policy
+            </Text>
+            {' · '}
+            <Text style={styles.legalLink} onPress={() => void Linking.openURL(TERMS_URL)}>
+              Terms of Use
+            </Text>
+          </Text>
         </View>
       </SafeAreaView>
     </View>
@@ -228,8 +241,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   trustText: {
+    flexShrink: 1,
     fontSize: 11,
     color: APP_COLORS.textMuted,
     textAlign: 'center',
   },
+  legalText: { fontSize: 11, color: APP_COLORS.textMuted, textAlign: 'center' },
+  legalLink: { color: APP_COLORS.primaryLight, fontWeight: '600' },
 });

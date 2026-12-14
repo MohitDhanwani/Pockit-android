@@ -5,10 +5,13 @@ import {
   CircleCheck,
   CircleAlert,
   Clock,
+  FileText,
   Globe,
   LogOut,
   PartyPopper,
   PiggyBank,
+  ShieldCheck,
+  Trash2,
   Wallet,
   X,
 } from 'lucide-react-native';
@@ -16,6 +19,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -42,7 +46,8 @@ import {
 import { CURRENCIES, getCurrencyInfo } from '../src/constants/currencies';
 import { APP_COLORS, RADIUS, SPACE, TYPE } from '../src/constants/theme';
 import { minorToDecimalString, parseToMinor } from '../src/lib/money';
-import { signOutUser, updateUserProfile } from '../src/services/auth';
+import { PRIVACY_URL, TERMS_URL } from '../src/constants/legal';
+import { deleteMyAccount, signOutUser, updateUserProfile } from '../src/services/auth';
 import { rescheduleSubscriptionReminders } from '../src/services/notifications';
 import { useAuthStore } from '../src/stores/authStore';
 import { useProfileStore } from '../src/stores/profileStore';
@@ -91,6 +96,7 @@ export default function SettingsScreen() {
   const [currencyModal, setCurrencyModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState<{
     tone: 'success' | 'error';
     text: string;
@@ -182,6 +188,43 @@ export default function SettingsScreen() {
         },
       },
     ]);
+  };
+
+  const handleDeleteAccount = () => {
+    if (deleting || signingOut) return;
+    Alert.alert(
+      'Delete your account?',
+      'This permanently deletes your account, expenses, subscriptions, budget and feedback. ' +
+        'In groups you share with friends, your name becomes “Deleted user” so their balances stay correct. ' +
+        'This can’t be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete forever',
+          style: 'destructive',
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              // Signs out at the end; the AuthGate then shows the login screen.
+              await deleteMyAccount();
+              Alert.alert('Account deleted', 'Your account and data have been deleted.');
+            } catch (err) {
+              setDeleting(false);
+              Alert.alert(
+                'Could not delete account',
+                userMessage(err, 'Check your connection and try again.')
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const openLink = (url: string) => {
+    void Linking.openURL(url).catch(() =>
+      Alert.alert('Could not open the page', url)
+    );
   };
 
   const currencyInfo = getCurrencyInfo(currency);
@@ -325,6 +368,27 @@ export default function SettingsScreen() {
 
           <AdminPanel />
 
+          <ListGroup title="Privacy & data">
+            <ListRow
+              title="Privacy policy"
+              onPress={() => openLink(PRIVACY_URL)}
+              left={
+                <IconTile color={APP_COLORS.primaryLight} size={34}>
+                  <ShieldCheck size={16} color={APP_COLORS.primaryLight} />
+                </IconTile>
+              }
+            />
+            <ListRow
+              title="Terms of use"
+              onPress={() => openLink(TERMS_URL)}
+              left={
+                <IconTile color={APP_COLORS.accent} size={34}>
+                  <FileText size={16} color={APP_COLORS.accent} />
+                </IconTile>
+              }
+            />
+          </ListGroup>
+
           <ListGroup>
             <ListRow
               title={signingOut ? 'Signing out…' : 'Sign out'}
@@ -334,6 +398,18 @@ export default function SettingsScreen() {
               left={
                 <IconTile color={APP_COLORS.danger} size={34}>
                   <LogOut size={16} color={APP_COLORS.danger} />
+                </IconTile>
+              }
+            />
+            <ListRow
+              title={deleting ? 'Deleting account…' : 'Delete account'}
+              subtitle="Permanently removes your account and data"
+              destructive
+              chevron={false}
+              onPress={handleDeleteAccount}
+              left={
+                <IconTile color={APP_COLORS.danger} size={34}>
+                  <Trash2 size={16} color={APP_COLORS.danger} />
                 </IconTile>
               }
             />

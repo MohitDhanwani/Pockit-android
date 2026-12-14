@@ -6,8 +6,10 @@ import { KeyRound, Wallet } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { LegalConsentScreen } from '../src/components/LegalConsentScreen';
 import { MaintenanceScreen } from '../src/components/MaintenanceScreen';
 import { UpdateRequiredScreen } from '../src/components/UpdateRequiredScreen';
+import { LEGAL_VERSION } from '../src/constants/legal';
 import { APP_COLORS, RADIUS, SPACE } from '../src/constants/theme';
 import { useAppAccess } from '../src/hooks/useAppAccess';
 import { useOtaUpdates } from '../src/hooks/useOtaUpdates';
@@ -64,7 +66,6 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const profileLoading = useProfileStore((s) => s.loading);
   const currentUidRef = useRef<string | null>(null);
   const pauseMessage = useAppConfigStore((s) => s.message);
-  const downloadUrl = useAppConfigStore((s) => s.downloadUrl);
   const updateMessage = useAppConfigStore((s) => s.updateMessage);
   const access = useAppAccess();
 
@@ -125,6 +126,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   const ready = isFirebaseConfigured && initialized && !(user && profileLoading);
+  // Everyone (new and existing users) agrees to the current terms once, 18+ included.
+  const needsConsent =
+    ready && !!user && !!profile && (profile.legal?.version ?? 0) < LEGAL_VERSION;
 
   useEffect(() => {
     if (!ready) return;
@@ -190,11 +194,15 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       {access === 'update_required' ? (
         // Outdated build: covers everything, login included (admins are exempt).
         <View style={StyleSheet.absoluteFill}>
-          <UpdateRequiredScreen downloadUrl={downloadUrl} message={updateMessage} />
+          <UpdateRequiredScreen message={updateMessage} />
         </View>
       ) : ready && access === 'paused' ? (
         <View style={StyleSheet.absoluteFill}>
           <MaintenanceScreen message={pauseMessage} />
+        </View>
+      ) : needsConsent && user ? (
+        <View style={StyleSheet.absoluteFill}>
+          <LegalConsentScreen uid={user.uid} />
         </View>
       ) : null}
       {!ready && access !== 'update_required' ? (

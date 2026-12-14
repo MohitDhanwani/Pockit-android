@@ -185,25 +185,22 @@ function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; va
 
 /** Dashboard notice for the admin while the app is paused for everyone else. */
 /**
- * Forces everyone on an older build to download the new APK. Workflow: install the
- * new build on this phone, paste its download link, tap "Require this build".
+ * Forces everyone on an older build to update from Google Play. Workflow: once the
+ * new build is live on Play, install it on this phone and tap "Require this build".
  */
 function AppVersionCard({ adminEmail }: { adminEmail: string }) {
   const minBuild = useAppConfigStore((s) => s.minBuild);
-  const liveUrl = useAppConfigStore((s) => s.downloadUrl);
   const liveNote = useAppConfigStore((s) => s.updateMessage);
   // null = not edited, so the fields follow the live values.
-  const [urlDraft, setUrlDraft] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
-  const url = urlDraft ?? liveUrl;
   const note = noteDraft ?? liveNote;
   const [saving, setSaving] = useState(false);
 
   const save = async (nextMin: number) => {
     setSaving(true);
     try {
-      await setRequiredBuild({ minBuild: nextMin, downloadUrl: url, updateMessage: note, adminEmail });
-      setUrlDraft(null);
+      // Updates come from Google Play only, so no download link is stored.
+      await setRequiredBuild({ minBuild: nextMin, downloadUrl: '', updateMessage: note, adminEmail });
       setNoteDraft(null);
     } catch (err) {
       Alert.alert(
@@ -217,13 +214,9 @@ function AppVersionCard({ adminEmail }: { adminEmail: string }) {
 
   const requireThisBuild = () => {
     if (CURRENT_BUILD == null) return;
-    if (!/^https?:\/\/\S+$/i.test(url.trim())) {
-      Alert.alert('Add the download link', 'Paste the link to the new APK first.');
-      return;
-    }
     Alert.alert(
       `Require build ${CURRENT_BUILD}?`,
-      'Everyone on an older build will be asked to download the update before they can use the app.',
+      'Everyone on an older build will be sent to Google Play to update before they can use the app. Only do this once the build is live on Play.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Require', style: 'destructive', onPress: () => void save(CURRENT_BUILD!) },
@@ -231,7 +224,7 @@ function AppVersionCard({ adminEmail }: { adminEmail: string }) {
     );
   };
 
-  const changed = url.trim() !== liveUrl || note.trim() !== liveNote;
+  const changed = note.trim() !== liveNote;
 
   return (
     <View style={styles.card}>
@@ -250,18 +243,6 @@ function AppVersionCard({ adminEmail }: { adminEmail: string }) {
       </View>
 
       <View style={styles.divider} />
-      <Text style={styles.inputLabel}>Download link for the new version</Text>
-      <TextInput
-        value={url}
-        onChangeText={setUrlDraft}
-        placeholder="https://…/app.apk"
-        placeholderTextColor={APP_COLORS.textMuted}
-        style={[styles.input, styles.inputSingle]}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        maxLength={500}
-      />
       <Text style={styles.inputLabel}>Message on the update screen (optional)</Text>
       <TextInput
         value={note}
@@ -281,7 +262,7 @@ function AppVersionCard({ adminEmail }: { adminEmail: string }) {
         ) : null}
         {minBuild > 0 && changed ? (
           <Pressable style={styles.inlineBtn} onPress={() => void save(minBuild)} disabled={saving}>
-            <Text style={styles.inlineBtnText}>Save link & message</Text>
+            <Text style={styles.inlineBtnText}>Save message</Text>
           </Pressable>
         ) : null}
         {minBuild > 0 ? (
@@ -293,7 +274,7 @@ function AppVersionCard({ adminEmail }: { adminEmail: string }) {
       <Text style={styles.hint}>
         {CURRENT_BUILD == null
           ? 'Open this in an installed build to set a required version.'
-          : 'Code-only fixes install by themselves. Use this only after a new APK build.'}
+          : 'Code-only fixes install by themselves. Use this only after a new Play Store build.'}
       </Text>
     </View>
   );
@@ -343,7 +324,6 @@ const styles = StyleSheet.create({
     padding: SPACE.md,
     textAlignVertical: 'top',
   },
-  inputSingle: { minHeight: 0 },
   btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
   inlineBtn: {
     alignSelf: 'flex-start',

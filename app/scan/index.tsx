@@ -331,7 +331,7 @@ export default function ScanBillScreen() {
                   </IconTile>
                 }
                 title="Private by design"
-                subtitle="Read securely, then deleted. Never stored."
+                subtitle="Sent to Google’s AI to read the bill. Pockit never keeps the photo."
               />
             </ListGroup>
           </FadeIn>
